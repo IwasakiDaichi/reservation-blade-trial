@@ -17,6 +17,11 @@ class Reservation extends Model
 {
     use HasFactory;
 
+    /**
+     * Statuses that hold a venue slot: waiting for the dean, waiting for CPDO, or approved.
+     */
+    public const OPEN_STATUSES = ['awaiting_dean', 'pending', 'approved'];
+
     protected $fillable = [
         'user_id',
         'department_id',
@@ -29,6 +34,8 @@ class Reservation extends Model
         'other_requirements',
         'agreed',
         'status',
+        'dean_reviewed_by',
+        'dean_reviewed_at',
         'rejection_reason',
         'start_date',
         'end_date',
@@ -37,6 +44,7 @@ class Reservation extends Model
         'calendar_remarks',
         'cancelled_by',
         'cancellation_reason',
+        'cancelled_at',
         'approved_at',
     ];
 
@@ -46,6 +54,7 @@ class Reservation extends Model
         static::saving(function (Reservation $reservation) {
             if ($reservation->isDirty('status')) {
                 $reservation->approved_at = $reservation->status === 'approved' ? now() : null;
+                $reservation->cancelled_at = $reservation->status === 'cancelled' ? now() : null;
             }
         });
     }
@@ -58,12 +67,42 @@ class Reservation extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'approved_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'dean_reviewed_at' => 'datetime',
         ];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The dean who approved or rejected this request (null until a dean has decided). */
+    public function dean(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'dean_reviewed_by');
+    }
+
+    /** Status as shown to people: "Waiting for dean", "Pending", "Approved"... */
+    public function statusLabel(): string
+    {
+        return $this->status === 'awaiting_dean' ? 'Waiting for dean' : ucfirst((string) $this->status);
+    }
+
+    public function isAwaitingDean(): bool
+    {
+        return $this->status === 'awaiting_dean';
+    }
+
+    /**
+     * New requests wait for the dean of the student's department. A department without a dean
+     * account goes straight to CPDO so that nothing gets stuck.
+     */
+    public static function initialStatusFor(?int $departmentId): string
+    {
+        return $departmentId && User::where('role', 'dean')->where('department_id', $departmentId)->exists()
+            ? 'awaiting_dean'
+            : 'pending';
     }
 
     public function venue(): BelongsTo
@@ -148,7 +187,7 @@ class Reservation extends Model
             return false;
         }
 
-        if (! in_array($this->status, ['pending', 'approved'], true)) {
+        if (! in_array($this->status, self::OPEN_STATUSES, true)) {
             return false;
         }
 
@@ -172,7 +211,7 @@ class Reservation extends Model
 
     public function canBeCancelledByOwner(): bool
     {
-        if (! in_array($this->status, ['pending', 'approved'], true)) {
+        if (! in_array($this->status, self::OPEN_STATUSES, true)) {
             return false;
         }
 
@@ -182,7 +221,7 @@ class Reservation extends Model
     /** Other pending or approved reservations that overlap this one (same venue, date and time). */
     public function overlappingOthers(): Collection
     {
-        if (! $this->venue_id || ! in_array($this->status, ['pending', 'approved'], true)) {
+        if (! $this->venue_id || ! in_array($this->status, self::OPEN_STATUSES, true)) {
             return collect();
         }
 
@@ -214,7 +253,7 @@ class Reservation extends Model
         return static::query()
             ->with('user', 'department', 'venue')
             ->where('venue_id', $venueId)
-            ->whereIn('status', ['pending', 'approved'])
+            ->whereIn('status', self::OPEN_STATUSES)
             ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
             ->whereRaw('DATE(COALESCE(start_date, reserved_date)) <= ?', [$endDate])
             ->whereRaw('DATE(COALESCE(end_date, reserved_date)) >= ?', [$startDate])

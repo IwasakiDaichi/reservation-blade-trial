@@ -13,6 +13,9 @@ use App\Http\Controllers\CalendarEntryController;
 use App\Http\Controllers\VenueController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\DeanReservationController;
+use App\Http\Controllers\AdminDeanController;
+use App\Http\Controllers\Auth\DeanLoginController;
 
 // Public landing page
 Route::get('/', function () {
@@ -111,6 +114,33 @@ Route::middleware([
 
 });
 
+// Dean routes: a dean reviews the reservation requests of their own department before CPDO
+Route::middleware([
+    'auth',
+    'role:dean',
+    PreventBackHistory::class
+])
+    ->prefix('dean')
+    ->name('dean.')
+    ->group(function () {
+
+        Route::get('/reservations', [
+            DeanReservationController::class,
+            'index'
+        ])->name('reservations.index');
+
+        Route::patch('/reservations/{reservation}/approve', [
+            DeanReservationController::class,
+            'approve'
+        ])->name('reservations.approve');
+
+        Route::patch('/reservations/{reservation}/reject', [
+            DeanReservationController::class,
+            'reject'
+        ])->name('reservations.reject');
+
+    });
+
 // CPDO Admin routes
 Route::middleware([
     'auth',
@@ -183,6 +213,22 @@ Route::middleware([
             'remarks'
         ])->name('calendar.remarks');
 
+        // Dean accounts (which account approves which department's requests first)
+        Route::get('/deans', [
+            AdminDeanController::class,
+            'index'
+        ])->name('deans.index');
+
+        Route::post('/deans', [
+            AdminDeanController::class,
+            'store'
+        ])->name('deans.store');
+
+        Route::delete('/deans/{dean}', [
+            AdminDeanController::class,
+            'destroy'
+        ])->name('deans.destroy');
+
         // Venue management (details and Active / Maintenance / Deactivated)
         Route::resource('venues', AdminVenueController::class)
             ->except(['show', 'destroy']);
@@ -193,6 +239,17 @@ Route::middleware([
         ])->name('venues.status');
 
     });
+
+// Dean sign in page (deans use their UB Google account, same as students, but on their own page)
+Route::get('/dean/login', [
+    DeanLoginController::class,
+    'create'
+])->name('dean.login');
+
+Route::get('/auth/google/dean', [
+    GoogleAuthController::class,
+    'redirectForDean'
+])->name('dean.google.redirect');
 
 // Google Authentication
 Route::get('/auth/google', [
