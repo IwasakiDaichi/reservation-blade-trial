@@ -39,7 +39,7 @@ class ReservationController extends Controller
         if (blank($user->department_id) || blank($user->mobile_number)) {
             return redirect()
                 ->route('profile.edit')
-                ->with('error', 'Please complete your student profile before making a reservation.');
+                ->with('error', 'Please complete your profile (department and mobile number) before making a reservation.');
         }
 
         $venues = Venue::visibleToStudents()->orderBy('name')->get();
@@ -69,7 +69,7 @@ class ReservationController extends Controller
         if (blank($user->department_id) || blank($user->mobile_number)) {
             return redirect()
                 ->route('profile.edit')
-                ->with('error', 'Please complete your student profile before submitting a reservation.');
+                ->with('error', 'Please complete your profile (department and mobile number) before submitting a reservation.');
         }
 
         $validated = $request->validate([
@@ -190,7 +190,7 @@ class ReservationController extends Controller
                 'other_requirements' => $validated['otherRequrements1'] ?? null,
                 'agreed' => true,
                 // The dean of the student's department approves first; no dean account = straight to CPDO.
-                'status' => Reservation::initialStatusFor($user->department_id),
+                'status' => Reservation::initialStatusFor($user->department_id, $user->role),
             ]);
 
             $reservation->equipment()->sync($this->equipmentRows($validated));

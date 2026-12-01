@@ -68,10 +68,10 @@ Route::middleware([
 
 });
 
-// Student routes
+// Student routes (deans can also make reservations of their own)
 Route::middleware([
     'auth',
-    'role:student',
+    'role:student,dean',
     PreventBackHistory::class
 ])->group(function () {
 
@@ -138,6 +138,12 @@ Route::middleware([
             DeanReservationController::class,
             'reject'
         ])->name('reservations.reject');
+
+        // The calendar, view only (CPDO is the only one who can change it)
+        Route::get('/calendar', [
+            CalendarController::class,
+            'index'
+        ])->name('calendar');
 
     });
 
@@ -261,6 +267,33 @@ Route::get('/auth/google/callback', [
     GoogleAuthController::class,
     'callback'
 ])->name('google.callback');
+
+// ---------------------------------------------------------------------------
+// TEMPORARY TEST LOGIN FOR DEANS - delete this whole block before going live.
+// Only works when APP_ENV=local. Visit /deansaccount (first department) or
+// /deansaccount?department=3 (a specific department id) to be signed in as a test dean.
+// ---------------------------------------------------------------------------
+Route::get('/deansaccount', function (\Illuminate\Http\Request $request) {
+    abort_unless(app()->environment('local'), 404);
+
+    $department = $request->filled('department')
+        ? \App\Models\Department::findOrFail($request->query('department'))
+        : \App\Models\Department::where('is_listed', true)->orderBy('id')->firstOrFail();
+
+    $dean = \App\Models\User::firstOrNew(['email' => 'test.dean'.$department->id.'@e.ubaguio.edu']);
+    $dean->forceFill([
+        'name' => 'Test Dean ('.$department->name.')',
+        'role' => 'dean',
+        'department_id' => $department->id,
+        'password' => $dean->password ?: bcrypt(\Illuminate\Support\Str::random(32)),
+        'email_verified_at' => $dean->email_verified_at ?? now(),
+    ])->save();
+
+    \Illuminate\Support\Facades\Auth::login($dean);
+    $request->session()->regenerate();
+
+    return redirect()->route('dean.reservations.index');
+});
 
 // Authentication routes
 require __DIR__.'/auth.php';

@@ -98,8 +98,13 @@ class Reservation extends Model
      * New requests wait for the dean of the student's department. A department without a dean
      * account goes straight to CPDO so that nothing gets stuck.
      */
-    public static function initialStatusFor(?int $departmentId): string
+    public static function initialStatusFor(?int $departmentId, ?string $applicantRole = null): string
     {
+        // A dean's own reservation has no one above them in the department: it goes straight to CPDO.
+        if ($applicantRole === 'dean') {
+            return 'pending';
+        }
+
         return $departmentId && User::where('role', 'dean')->where('department_id', $departmentId)->exists()
             ? 'awaiting_dean'
             : 'pending';

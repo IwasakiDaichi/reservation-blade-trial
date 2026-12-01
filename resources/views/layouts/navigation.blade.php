@@ -16,6 +16,10 @@
         $waiting = \App\Models\Reservation::where('status', 'awaiting_dean')->where('department_id', $user->department_id)->count();
         $items = [
             ['Reservation Requests', 'Approve or reject your department\'s requests', 'dean.reservations.index', 'dean.reservations.*', 'M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 012-2z', $waiting, 'bg-amber-500'],
+            ['Calendar of Activities', 'View only', 'dean.calendar', 'dean.calendar*', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z', 0, ''],
+            ['Venues', 'Browse available venues', 'venues.index', 'venues.*', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6', 0, ''],
+            ['My Reservations', 'Track your own requests', 'reservations.index', 'reservations.index', 'M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v14l-3-2-2 2-2-2-2 2-2-2-3 2V6a2 2 0 012-2z', 0, ''],
+            ['Make a Reservation', 'Goes straight to CPDO', 'reservations.create', 'reservations.create', 'M12 5v14M5 12h14', 0, ''],
         ];
     } else {
         $items = [
@@ -90,9 +94,7 @@
                             <p class="px-2 text-sm font-semibold text-[#1A202C]">{{ $user->name }}</p>
                             <p class="break-all px-2 text-xs text-slate-500">{{ $user->email }} &middot; {{ $roleLabel }}</p>
                             <div class="mt-2 space-y-1">
-                                @if ($role !== 'dean')
-                                    <a href="{{ route('profile.edit') }}" class="block rounded-xl px-2.5 py-2 text-sm font-medium hover:bg-slate-100">Profile</a>
-                                @endif
+                                <a href="{{ route('profile.edit') }}" class="block rounded-xl px-2.5 py-2 text-sm font-medium hover:bg-slate-100">Profile</a>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
                                     <button type="submit" class="block w-full rounded-xl px-2.5 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50">Log Out</button>
@@ -136,9 +138,7 @@
                                 <p class="mt-1 text-xs font-semibold text-[#B21F24]">{{ $roleLabel }}</p>
                             </div>
 
-                            @if ($role !== 'dean')
-                                <x-dropdown-link :href="route('profile.edit')">Profile</x-dropdown-link>
-                            @endif
+                            <x-dropdown-link :href="route('profile.edit')">Profile</x-dropdown-link>
 
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf

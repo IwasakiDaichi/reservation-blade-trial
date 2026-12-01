@@ -229,7 +229,7 @@ class DeanApprovalTest extends TestCase
 
         $dean = $this->dean(Department::factory()->create());
         $this->actingAs($dean)->get(route('dashboard'))->assertRedirect(route('dean.reservations.index'));
-        $this->actingAs($dean)->get(route('reservations.index'))->assertForbidden(); // student pages are not for deans
+        $this->actingAs($dean)->get(route('reservations.index'))->assertOk(); // deans can also make reservations of their own
         $this->actingAs($dean)->get(route('admin.reservations.index'))->assertForbidden();
     }
 
@@ -349,5 +349,51 @@ class DeanApprovalTest extends TestCase
         $this->actingAs($this->admin())->delete(route('admin.deans.destroy', $first));
 
         $this->assertSame('awaiting_dean', $reservation->fresh()->status);
+    }
+
+    public function test_a_dean_can_reserve_and_it_goes_straight_to_cpdo(): void
+    {
+        $department = Department::factory()->create();
+        $dean = $this->dean($department);
+        $dean->update(['mobile_number' => '09170000000']);
+        $cpdo = $this->admin();
+
+        $this->actingAs($dean)->get(route('reservations.create'))->assertOk();
+        $this->submit($dean)->assertSessionHasNoErrors();
+
+        $reservation = Reservation::firstOrFail();
+        $this->assertSame('pending', $reservation->status); // not awaiting_dean: nobody above the dean
+        $this->assertSame($dean->id, $reservation->user_id);
+        $this->assertSame(0, $dean->notifications()->count()); // the dean is not asked to approve their own request
+        $this->assertSame(1, $cpdo->notifications()->count());
+        $this->actingAs($dean)->get(route('reservations.index'))->assertOk();
+    }
+
+    public function test_a_dean_can_save_a_mobile_number_but_not_change_department(): void
+    {
+        $department = Department::factory()->create();
+        $dean = $this->dean($department);
+
+        $this->actingAs($dean)->patch(route('profile.update'), ['mobile_number' => '09171112222'])->assertSessionHasNoErrors();
+        $this->assertSame('09171112222', $dean->fresh()->mobile_number);
+
+        $this->actingAs($dean)->patch(route('profile.update'), ['department' => 'Others', 'department_other' => 'X'])->assertSessionHasErrors('department');
+        $this->assertSame($department->id, $dean->fresh()->department_id);
+    }
+
+    public function test_a_dean_can_view_the_calendar_but_not_change_it(): void
+    {
+        $dean = $this->dean(Department::factory()->create());
+
+        $this->actingAs($dean)->get(route('dean.calendar'))
+            ->assertOk()
+            ->assertDontSee('Add activity')
+            ->assertDontSee('entryDialog');
+
+        $this->actingAs($dean)->get(route('admin.calendar'))->assertForbidden();
+        $this->actingAs($dean)->post(route('admin.calendar.entries.store'), ['activity' => 'x', 'start_date' => now()->toDateString()])->assertForbidden();
+        $this->actingAs($this->student(Department::factory()->create()))->get(route('dean.calendar'))->assertForbidden();
+
+        $this->actingAs($this->admin())->get(route('admin.calendar'))->assertOk()->assertSee('Add activity');
     }
 }
