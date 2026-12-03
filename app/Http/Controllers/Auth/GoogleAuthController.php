@@ -13,6 +13,22 @@ class GoogleAuthController extends Controller
 {
     public function redirect()
     {
+        // Remember which sign in page started this (the dean page shares the same Google callback).
+        session(['login_portal' => 'student']);
+
+        return $this->googleRedirect();
+    }
+
+    /** Starts the Google sign in for the dean page. */
+    public function redirectForDean()
+    {
+        session(['login_portal' => 'dean']);
+
+        return $this->googleRedirect();
+    }
+
+    private function googleRedirect()
+    {
         return Socialite::driver('google')
             ->scopes([
                 'openid',
@@ -47,6 +63,22 @@ class GoogleAuthController extends Controller
         return false;
     }
 
+    /** Only accounts that CPDO registered as deans can sign in here. */
+    private function deanCallback(string $email)
+    {
+        $dean = User::whereRaw('LOWER(email) = ?', [strtolower($email)])->where('role', 'dean')->first();
+
+        if (! $dean) {
+            return redirect()->route('dean.login')->with('login_error', 'This email is not registered as a dean account. Please ask CPDO to add you.');
+        }
+
+        Auth::login($dean);
+        request()->session()->regenerate();
+        request()->session()->forget('url.intended');
+
+        return redirect()->route('dashboard');
+    }
+
     public function callback()
     {
         $googleUser = Socialite::driver('google')->user();
@@ -55,6 +87,17 @@ class GoogleAuthController extends Controller
 
         if (!$email || !($googleUser->user['email_verified'] ?? false)) {
             abort(403, 'A verified Google email address is required.');
+        }
+
+        $portal = session()->pull('login_portal', 'student');
+
+        if ($portal === 'dean') {
+            return $this->deanCallback($email);
+        }
+
+        // Deans have their own sign in page.
+        if (User::whereRaw('LOWER(email) = ?', [strtolower($email)])->where('role', 'dean')->exists()) {
+            return redirect()->route('dean.login')->with('login_error', 'This is a dean account. Please sign in here with your UB account.');
         }
 
         if (! $this->isUbEmail($email)) {

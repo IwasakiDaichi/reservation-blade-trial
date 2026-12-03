@@ -1,4 +1,7 @@
 @php
+    // CPDO can edit the calendar; deans only look at it.
+    $readOnly    = auth()->user()->role !== 'cpdo_admin';
+    $calRoute    = $readOnly ? 'dean.calendar' : 'admin.calendar';
     $filterQuery = $selected === null ? [] : ['filtered' => 1, 'venues' => $selected];
     $fallback    = config('venues.default');
     $defaultDate = now()->isSameMonth($month) ? now()->toDateString() : $month->startOfMonth()->toDateString();
@@ -12,7 +15,9 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <p class="text-sm text-slate-600">Tick the venues you want to see.</p>
         <div class="flex gap-2">
+            @unless ($readOnly)
             <button type="button" id="addBtn" class="rounded-lg bg-[#B21F24] px-4 py-2 text-sm font-semibold text-white hover:bg-[#741116]">+ Add activity</button>
+            @endunless
             <button type="button" onclick="window.print()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Print</button>
         </div>
     </div>
@@ -33,13 +38,13 @@
     </header>
 
     <div class="mb-4 flex items-center justify-between print:hidden">
-        <a href="{{ route('admin.calendar', ['month' => $prev] + $filterQuery) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">&larr; {{ $month->subMonth()->format('M Y') }}</a>
-        <a href="{{ route('admin.calendar', $filterQuery) }}" class="text-sm font-semibold text-[#B21F24] hover:underline">This month</a>
-        <a href="{{ route('admin.calendar', ['month' => $next] + $filterQuery) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">{{ $month->addMonth()->format('M Y') }} &rarr;</a>
+        <a href="{{ route($calRoute, ['month' => $prev] + $filterQuery) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">&larr; {{ $month->subMonth()->format('M Y') }}</a>
+        <a href="{{ route($calRoute, $filterQuery) }}" class="text-sm font-semibold text-[#B21F24] hover:underline">This month</a>
+        <a href="{{ route($calRoute, ['month' => $next] + $filterQuery) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">{{ $month->addMonth()->format('M Y') }} &rarr;</a>
     </div>
 
     {{-- Venue filter (checkboxes double as the color legend) --}}
-    <form method="GET" action="{{ route('admin.calendar') }}" id="venueFilter" class="mb-4 rounded-xl border border-slate-200 bg-white p-4 print:hidden">
+    <form method="GET" action="{{ route($calRoute) }}" id="venueFilter" class="mb-4 rounded-xl border border-slate-200 bg-white p-4 print:hidden">
         <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
         <input type="hidden" name="filtered" value="1">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -105,9 +110,11 @@
                                         <span class="block text-xs opacity-80">Day {{ $e['day_number'] }} of {{ $e['total_days'] }}</span>
                                     @endif
                                 </div>
+                                @unless ($readOnly)
                                 <button type="button"
                                         class="edit-btn shrink-0 text-xs font-semibold underline print:hidden"
                                         data-edit="{{ json_encode($e['edit']) }}">Edit</button>
+                                @endunless
                             </div>
                         </td>
                     </tr>
@@ -122,6 +129,7 @@
     </div>
 </div>
 
+@unless ($readOnly)
 {{-- Delete form (used by the dialog's Delete button) --}}
 <form id="deleteForm" method="POST" class="hidden">
     @csrf
@@ -197,6 +205,7 @@
         </div>
     </form>
 </dialog>
+@endunless
 
 <script>
 (function () {
@@ -208,6 +217,7 @@
     document.getElementById('venuesNone').addEventListener('click', () => { boxes.forEach(b => b.checked = false); form.submit(); });
 })();
 
+@unless ($readOnly)
 document.addEventListener('DOMContentLoaded', function () {
     const ADD_URL      = @json(route('admin.calendar.entries.store'));
     const DEFAULT_DATE = @json($defaultDate);
@@ -274,5 +284,6 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', () => openEdit(JSON.parse(btn.dataset.edit)));
     });
 });
+@endunless
 </script>
 </x-app-layout>

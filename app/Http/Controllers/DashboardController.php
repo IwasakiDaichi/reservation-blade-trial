@@ -14,6 +14,10 @@ class DashboardController extends Controller
             return redirect()->route('admin.dashboard');
         }
 
+        if ($request->user()->role === 'dean') {
+            return redirect()->route('dean.reservations.index');
+        }
+
         return view('student.dashboard');
     }
 }

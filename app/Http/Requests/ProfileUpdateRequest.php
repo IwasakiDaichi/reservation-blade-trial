@@ -34,7 +34,7 @@ class ProfileUpdateRequest extends FormRequest
 
             ],
     
-            'mobile_number' => $isStudent
+            'mobile_number' => ($isStudent || $this->user()->role === 'dean')
                 ? ['nullable', 'string', 'max:30']
                 : ['prohibited'],
         ];

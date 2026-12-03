@@ -7,6 +7,8 @@ use App\Models\Department;
 use App\Models\User;
 use App\Models\Venue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class VenueTest extends TestCase
@@ -76,6 +78,28 @@ class VenueTest extends TestCase
 
         $response->assertRedirect(route('admin.venues.index'));
         $this->assertDatabaseHas('venues', ['name' => 'New Auditorium', 'capacity_max' => 150]);
+    }
+
+    public function test_admin_venue_photos_use_the_configured_storage_disk(): void
+    {
+        Storage::fake('test-venue-images');
+        config(['reservation.venue_image_disk' => 'test-venue-images']);
+
+        $this->actingAs($this->admin())->post(route('admin.venues.store'), [
+            'name' => 'Photo Venue',
+            'capacity_min' => 10,
+            'capacity_max' => 20,
+            'status' => 'active',
+            'image' => UploadedFile::fake()->image('venue.png'),
+        ])->assertRedirect(route('admin.venues.index'));
+
+        $venue = Venue::query()->where('name', 'Photo Venue')->firstOrFail();
+
+        Storage::disk('test-venue-images')->assertExists($venue->image_path);
+        $this->assertSame(
+            Storage::disk('test-venue-images')->url($venue->image_path),
+            $venue->imageUrl()
+        );
     }
 
     public function test_admin_cannot_save_a_maximum_capacity_below_the_minimum(): void

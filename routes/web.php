@@ -13,6 +13,9 @@ use App\Http\Controllers\CalendarEntryController;
 use App\Http\Controllers\VenueController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\DeanReservationController;
+use App\Http\Controllers\AdminDeanController;
+use App\Http\Controllers\Auth\DeanLoginController;
 
 // Public landing page
 Route::get('/', function () {
@@ -65,10 +68,10 @@ Route::middleware([
 
 });
 
-// Student routes
+// Student routes (deans can also make reservations of their own)
 Route::middleware([
     'auth',
-    'role:student',
+    'role:student,dean',
     PreventBackHistory::class
 ])->group(function () {
 
@@ -110,6 +113,39 @@ Route::middleware([
     ])->name('venues.show');
 
 });
+
+// Dean routes: a dean reviews the reservation requests of their own department before CPDO
+Route::middleware([
+    'auth',
+    'role:dean',
+    PreventBackHistory::class
+])
+    ->prefix('dean')
+    ->name('dean.')
+    ->group(function () {
+
+        Route::get('/reservations', [
+            DeanReservationController::class,
+            'index'
+        ])->name('reservations.index');
+
+        Route::patch('/reservations/{reservation}/approve', [
+            DeanReservationController::class,
+            'approve'
+        ])->name('reservations.approve');
+
+        Route::patch('/reservations/{reservation}/reject', [
+            DeanReservationController::class,
+            'reject'
+        ])->name('reservations.reject');
+
+        // The calendar, view only (CPDO is the only one who can change it)
+        Route::get('/calendar', [
+            CalendarController::class,
+            'index'
+        ])->name('calendar');
+
+    });
 
 // CPDO Admin routes
 Route::middleware([
@@ -183,6 +219,22 @@ Route::middleware([
             'remarks'
         ])->name('calendar.remarks');
 
+        // Dean accounts (which account approves which department's requests first)
+        Route::get('/deans', [
+            AdminDeanController::class,
+            'index'
+        ])->name('deans.index');
+
+        Route::post('/deans', [
+            AdminDeanController::class,
+            'store'
+        ])->name('deans.store');
+
+        Route::delete('/deans/{dean}', [
+            AdminDeanController::class,
+            'destroy'
+        ])->name('deans.destroy');
+
         // Venue management (details and Active / Maintenance / Deactivated)
         Route::resource('venues', AdminVenueController::class)
             ->except(['show', 'destroy']);
@@ -194,6 +246,17 @@ Route::middleware([
 
     });
 
+// Dean sign in page (deans use their UB Google account, same as students, but on their own page)
+Route::get('/dean/login', [
+    DeanLoginController::class,
+    'create'
+])->name('dean.login');
+
+Route::get('/auth/google/dean', [
+    GoogleAuthController::class,
+    'redirectForDean'
+])->name('dean.google.redirect');
+
 // Google Authentication
 Route::get('/auth/google', [
     GoogleAuthController::class,
@@ -204,6 +267,33 @@ Route::get('/auth/google/callback', [
     GoogleAuthController::class,
     'callback'
 ])->name('google.callback');
+
+// ---------------------------------------------------------------------------
+// TEMPORARY TEST LOGIN FOR DEANS - delete this whole block before going live.
+// Only works when APP_ENV=local. Visit /deansaccount (first department) or
+// /deansaccount?department=3 (a specific department id) to be signed in as a test dean.
+// ---------------------------------------------------------------------------
+Route::get('/deansaccount', function (\Illuminate\Http\Request $request) {
+    abort_unless(app()->environment('local'), 404);
+
+    $department = $request->filled('department')
+        ? \App\Models\Department::findOrFail($request->query('department'))
+        : \App\Models\Department::where('is_listed', true)->orderBy('id')->firstOrFail();
+
+    $dean = \App\Models\User::firstOrNew(['email' => 'test.dean'.$department->id.'@e.ubaguio.edu']);
+    $dean->forceFill([
+        'name' => 'Test Dean ('.$department->name.')',
+        'role' => 'dean',
+        'department_id' => $department->id,
+        'password' => $dean->password ?: bcrypt(\Illuminate\Support\Str::random(32)),
+        'email_verified_at' => $dean->email_verified_at ?? now(),
+    ])->save();
+
+    \Illuminate\Support\Facades\Auth::login($dean);
+    $request->session()->regenerate();
+
+    return redirect()->route('dean.reservations.index');
+});
 
 // Authentication routes
 require __DIR__.'/auth.php';

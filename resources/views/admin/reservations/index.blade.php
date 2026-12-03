@@ -34,7 +34,8 @@
                     <label for="status" class="block text-sm font-medium text-gray-700">Status</label>
                     <select id="status" name="status" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                         <option value="">All</option>
-                        <option value="pending" @selected($status === 'pending')>Pending</option>
+                        <option value="awaiting_dean" @selected($status === 'awaiting_dean')>Waiting for dean</option>
+                        <option value="pending" @selected($status === 'pending')>Pending (for CPDO)</option>
                         <option value="approved" @selected($status === 'approved')>Approved</option>
                         <option value="rejected" @selected($status === 'rejected')>Rejected</option>
                         <option value="cancelled" @selected($status === 'cancelled')>Cancelled</option>
@@ -58,7 +59,7 @@
                 <p class="mb-3 text-sm text-gray-600">
                     {{ $reservations->count() }} {{ \Illuminate\Support\Str::plural('result', $reservations->count()) }}
                     @if ($search !== '') for "<strong>{{ $search }}</strong>" @endif
-                    @if ($status !== '') · status: {{ ucfirst($status) }} @endif
+                    @if ($status !== '') · status: {{ $status === 'awaiting_dean' ? 'Waiting for dean' : ucfirst($status) }} @endif
                 </p>
             @endif
 
@@ -121,7 +122,10 @@
                                 <td class="p-3">{{ $reservation->purpose }}</td>
 
                                 <td class="p-3">
-                                    {{ ucfirst($reservation->status) }}
+                                    {{ $reservation->statusLabel() }}
+                                    @if ($reservation->dean && $reservation->status !== 'awaiting_dean')
+                                        <div class="text-xs text-gray-500">Dean: {{ $reservation->dean->name }}</div>
+                                    @endif
                                     @if ($reservation->status === 'cancelled')
                                         <div class="text-xs text-gray-500">by {{ $reservation->cancelled_by === 'cpdo' ? 'CPDO' : 'the student' }}</div>
                                     @endif
@@ -139,6 +143,10 @@
                                 </td>
 
                                 <td class="p-3">
+                                    @if ($reservation->status === 'awaiting_dean')
+                                        <p class="max-w-[14rem] text-sm text-gray-500">Waiting for the {{ $reservation->department?->name ?? 'department' }} dean. CPDO can decide after the dean approves.</p>
+                                    @endif
+
                                     @if ($reservation->status === 'pending')
                                         <div class="flex flex-col gap-2">
                                             <form method="POST"
