@@ -13,9 +13,11 @@ use App\Services\ReservationAlerts;
 use App\Services\ReservationFormPdf;
 use App\Enums\VenueStatus;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -151,62 +153,102 @@ class ReservationController extends Controller
             );
 
             if ($conflicts->isNotEmpty()) {
-                return back()->withInput()->with('conflicts', $conflicts->map(fn (Reservation $other) => [
-                    'id' => $other->id,
-                    'venue' => $venue->name,
-                    'when' => $other->dateText().', '.$this->timeRange($other),
-                    'purpose' => $other->purpose,
-                ])->all());
+                return back()->withInput()->with('conflicts', $this->conflictDetails($conflicts, $venue));
             }
         }
 
         $signaturePath = null;
+        $signatureDisk = config('reservation.signature_disk', 'local');
         if ($request->hasFile('applicant_signature')) {
             $signaturePath = $request->file('applicant_signature')->store(
                 'reservations/signatures',
-                config('reservation.signature_disk', 'local')
+                $signatureDisk
             );
             if (! is_string($signaturePath) || $signaturePath === '') {
                 throw new RuntimeException('The applicant signature could not be saved.');
             }
         }
 
-        $reservation = DB::transaction(function () use ($user, $validated, $venue, $startDate, $endDate, $signaturePath) {
-            $reservation = Reservation::create([
-                'user_id' => $user->id,
-                'department_id' => $user->department_id,
-                'mobile_number' => $user->mobile_number,
-                'purpose' => $validated['purpose'],
-                'venue_id' => $venue?->id,
-                'other_venue' => $venue ? null : ($validated['otherVenue'] ?? null),
+        try {
+            $submission = DB::transaction(function () use ($user, $validated, $venue, $startDate, $endDate, $signaturePath) {
+                if ($venue) {
+                    $lockedVenue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
 
-                // Keep the existing fields working with older pages.
-                'reserved_date' => $startDate,
-                'time' => $validated['startTime'].' - '.$validated['endTime'],
+                    if (! $lockedVenue->isReservable()) {
+                        return [
+                            'reservation' => null,
+                            'conflicts' => collect(),
+                            'error' => 'That venue is no longer available for reservation.',
+                        ];
+                    }
 
-                // New date-range and time-range fields.
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-                'start_time' => $validated['startTime'],
-                'end_time' => $validated['endTime'],
+                    $conflicts = Reservation::conflictsFor(
+                        $lockedVenue->id,
+                        $startDate,
+                        $endDate,
+                        $validated['startTime'],
+                        $validated['endTime']
+                    );
 
-                'other_requirements' => $validated['otherRequrements1'] ?? null,
-                'agreed' => true,
-                // The dean of the student's department approves first; no dean account = straight to CPDO.
-                'status' => Reservation::initialStatusFor($user->department_id, $user->role),
-            ]);
+                    if ($conflicts->isNotEmpty()) {
+                        return ['reservation' => null, 'conflicts' => $conflicts, 'error' => null];
+                    }
+                }
 
-            $reservation->equipment()->sync($this->equipmentRows($validated));
+                $reservation = Reservation::create([
+                    'user_id' => $user->id,
+                    'department_id' => $user->department_id,
+                    'mobile_number' => $user->mobile_number,
+                    'purpose' => $validated['purpose'],
+                    'venue_id' => $venue?->id,
+                    'other_venue' => $venue ? null : ($validated['otherVenue'] ?? null),
 
-            if ($signaturePath) {
-                $reservation->signatures()->create([
-                    'role' => SignatureRole::Applicant->value,
-                    'path' => $signaturePath,
+                    // Keep the existing fields working with older pages.
+                    'reserved_date' => $startDate,
+                    'time' => $validated['startTime'].' - '.$validated['endTime'],
+
+                    // New date-range and time-range fields.
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                    'start_time' => $validated['startTime'],
+                    'end_time' => $validated['endTime'],
+
+                    'other_requirements' => $validated['otherRequrements1'] ?? null,
+                    'agreed' => true,
+                    // The dean of the student's department approves first; no dean account = straight to CPDO.
+                    'status' => Reservation::initialStatusFor($user->department_id, $user->role),
                 ]);
-            }
 
-            return $reservation;
-        });
+                $reservation->equipment()->sync($this->equipmentRows($validated));
+
+                if ($signaturePath) {
+                    $reservation->signatures()->create([
+                        'role' => SignatureRole::Applicant->value,
+                        'path' => $signaturePath,
+                    ]);
+                }
+
+                return ['reservation' => $reservation, 'conflicts' => collect(), 'error' => null];
+            }, 3);
+        } catch (\Throwable $exception) {
+            $this->deleteApplicantSignature($signaturePath, $signatureDisk);
+
+            throw $exception;
+        }
+
+        if ($submission['error'] !== null) {
+            $this->deleteApplicantSignature($signaturePath, $signatureDisk);
+
+            return back()->withInput()->withErrors(['venue_id' => $submission['error']]);
+        }
+
+        if ($submission['conflicts']->isNotEmpty()) {
+            $this->deleteApplicantSignature($signaturePath, $signatureDisk);
+
+            return back()->withInput()->with('conflicts', $this->conflictDetails($submission['conflicts'], $venue));
+        }
+
+        $reservation = $submission['reservation'];
 
         if ($reservation->isAwaitingDean()) {
             ReservationAlerts::deans($reservation, 'New request to review', ReservationAlerts::requestSummary($reservation));
@@ -229,6 +271,33 @@ class ReservationController extends Controller
         }
 
         return (string) $reservation->time;
+    }
+
+    /** @return array<int, array{id: int, venue: string, when: string, purpose: string}> */
+    private function conflictDetails(Collection $conflicts, Venue $venue): array
+    {
+        return $conflicts->map(fn (Reservation $other) => [
+            'id' => $other->id,
+            'venue' => $venue->name,
+            'when' => $other->dateText().', '.$this->timeRange($other),
+            'purpose' => $other->purpose,
+        ])->all();
+    }
+
+    private function deleteApplicantSignature(?string $signaturePath, string $signatureDisk): void
+    {
+        if (! $signaturePath) {
+            return;
+        }
+
+        try {
+            if (Storage::disk($signatureDisk)->exists($signaturePath)
+                && ! Storage::disk($signatureDisk)->delete($signaturePath)) {
+                report(new RuntimeException('An unused applicant signature could not be removed.'));
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

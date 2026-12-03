@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\SignatureRole;
 use App\Models\Reservation;
+use App\Models\Venue;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -145,6 +147,12 @@ class AdminReservationController extends Controller
                 ->with('error', 'Reservation #'.$reservation->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.');
         }
 
+        if ($reservation->status !== 'pending') {
+            return redirect()
+                ->route('admin.reservations.index')
+                ->with('error', 'Only pending reservations can be approved or rejected.');
+        }
+
         $validated = $request->validate([
             'rejection_reason' => [
                 $status === 'rejected' ? 'required' : 'nullable',
@@ -153,28 +161,52 @@ class AdminReservationController extends Controller
             ],
         ]);
 
-        if ($status === 'approved' && $reservation->venue && ! $reservation->venue->isReservable()) {
+        $error = DB::transaction(function () use ($reservation, $status, $validated) {
+            $venue = $reservation->venue_id
+                ? Venue::query()->lockForUpdate()->findOrFail($reservation->venue_id)
+                : null;
+
+            $current = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
+
+            if ($current->isAwaitingDean()) {
+                return 'Reservation #'.$current->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.';
+            }
+
+            if ($current->status !== 'pending') {
+                return 'Only pending reservations can be approved or rejected.';
+            }
+
+            if ($venue) {
+                $current->setRelation('venue', $venue);
+            }
+
+            if ($status === 'approved' && $venue && ! $venue->isReservable()) {
+                return $venue->name.' is currently '.strtolower($venue->status->label()).' and cannot be approved. Set it to Active first, or reject this request.';
+            }
+
+            if ($status === 'approved') {
+                $taken = $current->overlappingOthers()->firstWhere('status', 'approved');
+
+                if ($taken) {
+                    return 'Cannot approve: this overlaps approved reservation #'.$taken->id.' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.';
+                }
+            }
+
+            $current->update([
+                'status' => $status,
+                'rejection_reason' => $status === 'rejected'
+                    ? $validated['rejection_reason']
+                    : null,
+            ]);
+
+            return null;
+        }, 3);
+
+        if ($error !== null) {
             return redirect()
                 ->route('admin.reservations.index')
-                ->with('error', $reservation->venue->name.' is currently '.strtolower($reservation->venue->status->label()).' and cannot be approved. Set it to Active first, or reject this request.');
+                ->with('error', $error);
         }
-
-        if ($status === 'approved') {
-            $taken = $reservation->overlappingOthers()->firstWhere('status', 'approved');
-
-            if ($taken) {
-                return redirect()
-                    ->route('admin.reservations.index')
-                    ->with('error', 'Cannot approve: this overlaps approved reservation #'.$taken->id.' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.');
-            }
-        }
-
-        $reservation->update([
-            'status' => $status,
-            'rejection_reason' => $status === 'rejected'
-                ? $validated['rejection_reason']
-                : null,
-        ]);
 
         return redirect()
             ->route('admin.reservations.index')

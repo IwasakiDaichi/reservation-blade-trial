@@ -20,7 +20,7 @@ class AdminUserSeeder extends Seeder
             );
         }
 
-        User::firstOrCreate(
+        $admin = User::firstOrCreate(
             ['email' => trim($email)],
             [
                 'name' => 'CPDO Administrator',
@@ -29,5 +29,13 @@ class AdminUserSeeder extends Seeder
                 'email_verified_at' => now(),
             ]
         );
+
+        if ($admin->role !== 'cpdo_admin') {
+            throw new RuntimeException(sprintf(
+                'CPDO_ADMIN_EMAIL "%s" already belongs to an account with role "%s"; configure an unused email for the CPDO administrator.',
+                $admin->email,
+                $admin->role
+            ));
+        }
     }
 }

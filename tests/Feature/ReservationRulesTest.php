@@ -130,6 +130,47 @@ class ReservationRulesTest extends TestCase
             ->assertSee('Would you like to have a conversation with them');
     }
 
+    public function test_an_overlapping_pending_request_is_blocked(): void
+    {
+        Storage::fake('local');
+        $venue = Venue::factory()->create();
+        $this->bookedBy($this->student(), $venue, ['status' => 'pending']);
+
+        $response = $this->actingAs($this->student())
+            ->from(route('reservations.create'))
+            ->post(route('reservations.store'), $this->payload($venue, [
+                'startTime' => '10:00',
+                'endTime' => '12:00',
+            ]));
+
+        $response->assertSessionHas('conflicts');
+        $this->assertDatabaseCount('reservations', 1);
+        Storage::disk('local')->assertDirectoryEmpty('reservations/signatures');
+    }
+
+    public function test_uploaded_signature_is_removed_if_reservation_creation_fails(): void
+    {
+        Storage::fake('local');
+        $venue = Venue::factory()->create();
+        $student = $this->student();
+
+        Reservation::creating(function () {
+            throw new \RuntimeException('Simulated reservation insert failure.');
+        });
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->actingAs($student)->post(route('reservations.store'), $this->payload($venue));
+            $this->fail('Expected reservation creation to fail.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Simulated reservation insert failure.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('reservations', 0);
+        Storage::disk('local')->assertDirectoryEmpty('reservations/signatures');
+    }
+
     public function test_back_to_back_bookings_are_not_a_double_booking(): void
     {
         Storage::fake('local');
