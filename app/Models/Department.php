@@ -22,6 +22,12 @@ class Department extends Model
         return $this->hasMany(User::class);
     }
 
+    /** Dean accounts that approve this department's reservation requests. */
+    public function deans(): HasMany
+    {
+        return $this->hasMany(User::class)->where('role', 'dean');
+    }
+
     public function reservations(): HasMany
     {
         return $this->hasMany(Reservation::class);

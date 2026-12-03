@@ -46,7 +46,7 @@
                         </a>
                         <p class="mt-4 text-center text-xs text-slate-300">
                             Signed in as <strong class="text-white">{{ auth()->user()->email }}</strong>
-                            ({{ auth()->user()->role === 'cpdo_admin' ? 'CPDO staff' : 'Student' }})
+                            ({{ ['cpdo_admin' => 'CPDO staff', 'dean' => 'Dean'][auth()->user()->role] ?? 'Student' }})
                         </p>
                         <form method="POST" action="{{ route('logout') }}" class="mt-2 text-center">
                             @csrf
@@ -63,8 +63,13 @@
                                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 4 6v5c0 5.2 3.4 8.6 8 10 4.6-1.4 8-4.8 8-10V6l-8-3Z" /></svg>
                                 CPDO sign in
                             </a>
+
+                            <a href="{{ route('dean.login') }}" class="flex w-full items-center justify-center gap-3 rounded-md border border-white/70 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#741116] focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-[#8A151B]">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5zm0 0v6m-5-8.5V16c0 1 2.2 2 5 2s5-1 5-2v-4.5" /></svg>
+                                Dean sign in
+                            </a>
                         </div>
-                        <p class="mt-5 text-center text-xs leading-5 text-slate-400">Students use their University of Baguio account.</p>
+                        <p class="mt-5 text-center text-xs leading-5 text-slate-400">Students use their University of Baguio account. Deans use Dean sign in.</p>
                     @endauth
 
                     <div class="my-6 border-t border-white/10"></div>

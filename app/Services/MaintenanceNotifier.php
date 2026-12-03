@@ -16,7 +16,7 @@ class MaintenanceNotifier
         $reservations = Reservation::query()
             ->with('user', 'venue')
             ->where('venue_id', $venue->id)
-            ->whereIn('status', ['pending', 'approved'])
+            ->whereIn('status', Reservation::OPEN_STATUSES)
             ->whereRaw('DATE(COALESCE(end_date, reserved_date)) >= ?', [today()->toDateString()])
             ->get()
             ->filter(fn (Reservation $r) => $r->user !== null && $r->affectedByMaintenance());

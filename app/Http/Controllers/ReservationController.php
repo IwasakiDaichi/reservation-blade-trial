@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Notifications\ReservationNotice;
 use Carbon\Carbon;
+use App\Services\ReservationAlerts;
 use App\Services\ReservationFormPdf;
 use App\Enums\VenueStatus;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class ReservationController extends Controller
         if (blank($user->department_id) || blank($user->mobile_number)) {
             return redirect()
                 ->route('profile.edit')
-                ->with('error', 'Please complete your student profile before making a reservation.');
+                ->with('error', 'Please complete your profile (department and mobile number) before making a reservation.');
         }
 
         $venues = Venue::visibleToStudents()->orderBy('name')->get();
@@ -68,7 +69,7 @@ class ReservationController extends Controller
         if (blank($user->department_id) || blank($user->mobile_number)) {
             return redirect()
                 ->route('profile.edit')
-                ->with('error', 'Please complete your student profile before submitting a reservation.');
+                ->with('error', 'Please complete your profile (department and mobile number) before submitting a reservation.');
         }
 
         $validated = $request->validate([
@@ -188,7 +189,8 @@ class ReservationController extends Controller
 
                 'other_requirements' => $validated['otherRequrements1'] ?? null,
                 'agreed' => true,
-                'status' => 'pending',
+                // The dean of the student's department approves first; no dean account = straight to CPDO.
+                'status' => Reservation::initialStatusFor($user->department_id, $user->role),
             ]);
 
             $reservation->equipment()->sync($this->equipmentRows($validated));
@@ -203,26 +205,17 @@ class ReservationController extends Controller
             return $reservation;
         });
 
-        $this->notifyCpdo(
-            'New reservation request',
-            $reservation->applicantName().' requested '
-                .$reservation->load('venue')->venueName().' on '.$reservation->dateText().', '.$this->timeRange($reservation)
-                .' for "'.$reservation->purpose.'".'
-        );
+        if ($reservation->isAwaitingDean()) {
+            ReservationAlerts::deans($reservation, 'New request to review', ReservationAlerts::requestSummary($reservation));
+            $success = 'Reservation submitted! It goes to your department dean first, then to CPDO once the dean approves.';
+        } else {
+            ReservationAlerts::cpdo('New reservation request', ReservationAlerts::requestSummary($reservation));
+            $success = 'Reservation submitted successfully!';
+        }
 
         return redirect()
             ->route('reservations.index')
-            ->with('success', 'Reservation submitted successfully!');
-    }
-
-    /** Tells every CPDO account about something that needs attention. */
-    private function notifyCpdo(string $title, string $message): void
-    {
-        $admins = User::where('role', 'cpdo_admin')->get();
-
-        if ($admins->isNotEmpty()) {
-            Notification::send($admins, new ReservationNotice($title, $message, route('admin.reservations.index', ['status' => 'pending'])));
-        }
+            ->with('success', $success);
     }
 
     private function timeRange(Reservation $reservation): string
@@ -284,7 +277,7 @@ class ReservationController extends Controller
         abort_unless($reservation->user_id === $request->user()->id, 403);
 
         if (! $reservation->canBeCancelledByOwner()) {
-            $message = in_array($reservation->status, ['pending', 'approved'], true)
+            $message = in_array($reservation->status, Reservation::OPEN_STATUSES, true)
                 ? 'Cancellations must reach CPDO at least '.config('reservation.cancellation_notice_days')
                     .' days before the reserved date. Please contact the CPDO office directly.'
                 : 'This reservation can no longer be cancelled.';
@@ -292,16 +285,21 @@ class ReservationController extends Controller
             return redirect()->route('reservations.index')->with('error', $message);
         }
 
+        $wasAwaitingDean = $reservation->isAwaitingDean();
+
         $reservation->update([
             'status' => 'cancelled',
             'cancelled_by' => 'student',
             'cancellation_reason' => $request->input('reason'),
         ]);
 
-        $this->notifyCpdo(
-            'Reservation cancelled by the student',
-            $reservation->applicantName().' cancelled reservation #'.$reservation->id.' ('.$reservation->venueName().', '.$reservation->dateText().').'
-        );
+        $cancelledText = $reservation->applicantName().' cancelled reservation #'.$reservation->id.' ('.$reservation->venueName().', '.$reservation->dateText().').';
+
+        if ($wasAwaitingDean) {
+            ReservationAlerts::deans($reservation, 'Reservation cancelled by the student', $cancelledText);
+        } else {
+            ReservationAlerts::cpdo('Reservation cancelled by the student', $cancelledText);
+        }
 
         return redirect()->route('reservations.index')->with('success', 'Your reservation was cancelled.');
     }

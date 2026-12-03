@@ -10,8 +10,7 @@ use Illuminate\Http\Request;
 
 class CalendarController extends Controller
 {
-    /** Reservations with these statuses appear on the calendar (only 'approved' ones are colored). */
-    private const VISIBLE_STATUSES = ['approved', 'pending'];
+    /** Every reservation appears on the calendar, whatever its status. Only 'approved' ones are colored; the rest stay white. */
 
     public function index(Request $request)
     {
@@ -57,7 +56,6 @@ class CalendarController extends Controller
         // ---- Reservations -------------------------------------------------
         $reservations = Reservation::query()
             ->with('venue', 'department')
-            ->whereIn('status', self::VISIBLE_STATUSES)
             ->whereRaw('DATE(COALESCE(start_date, reserved_date)) <= ?', [$monthEnd->toDateString()])
             ->whereRaw('DATE(COALESCE(end_date, reserved_date)) >= ?', [$monthStart->toDateString()])
             ->get();
@@ -75,7 +73,12 @@ class CalendarController extends Controller
                 ? 'VENUE UNDER MAINTENANCE - TO BE RESCHEDULED'
                 : ($r->status === 'approved'
                     ? 'OK WITH RESERVATION ' . ($r->approved_at ?? $r->updated_at)->format('n/j/Y')
-                    : 'Pending');
+                    : match ($r->status) {
+                        'cancelled' => 'CANCELLED ' . ($r->cancelled_at ?? $r->updated_at)->format('n/j/Y'),
+                        'rejected'  => 'Rejected',
+                        'awaiting_dean' => 'Waiting for dean',
+                        default     => 'Pending',
+                    });
 
             $remarks = filled($r->calendar_remarks) ? $r->calendar_remarks : $auto;
 

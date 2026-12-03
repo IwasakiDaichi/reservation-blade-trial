@@ -32,8 +32,8 @@
                         </li>
                         <li class="border-t-2 border-[#F1C9CC] pt-3">
                             <p class="text-xs font-bold uppercase tracking-[0.12em] text-[#B21F24]">03</p>
-                            <p class="mt-2 text-sm font-semibold text-[#1A202C]">Track CPDO review</p>
-                            <p class="mt-1 text-sm leading-5 text-[#4A5568]">Check My Reservations for updates.</p>
+                            <p class="mt-2 text-sm font-semibold text-[#1A202C]">Track dean and CPDO review</p>
+                            <p class="mt-1 text-sm leading-5 text-[#4A5568]">Your dean reviews first, then CPDO. Check My Reservations for updates.</p>
                         </li>
                     </ol>
                 </div>

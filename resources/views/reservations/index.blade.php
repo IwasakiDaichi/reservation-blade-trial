@@ -80,8 +80,14 @@
                                                 : ($reservation->status === 'cancelled'
                                                     ? 'bg-slate-200 text-slate-700'
                                                     : 'bg-amber-100 text-amber-800')) }}">
-                                        {{ ucfirst($reservation->status) }}
+                                        {{ $reservation->statusLabel() }}
                                     </span>
+
+                                    @if ($reservation->status === 'awaiting_dean')
+                                        <p class="mt-2 max-w-xs text-xs text-slate-600">Your department dean reviews this first. After the dean approves, it goes to CPDO.</p>
+                                    @elseif ($reservation->status === 'pending' && $reservation->dean_reviewed_at)
+                                        <p class="mt-2 max-w-xs text-xs text-slate-600">Approved by your dean. Waiting for CPDO.</p>
+                                    @endif
                                     
                                     @if ($reservation->affectedByMaintenance())
                                         <p class="mt-2 text-xs font-semibold text-amber-700">Venue under maintenance</p>
@@ -96,7 +102,7 @@
 
                                     @if ($reservation->status === 'rejected' && $reservation->rejection_reason)
                                         <div class="mt-3 max-w-sm rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                                            <p class="font-semibold">Reason for rejection</p>
+                                            <p class="font-semibold">Reason for rejection{{ $reservation->dean_reviewed_at ? ' (by your dean)' : '' }}</p>
                                             <p class="mt-1">{{ $reservation->rejection_reason }}</p>
                                         </div>
                                     @endif
@@ -113,7 +119,7 @@
                                                 Cancel
                                             </button>
                                         </form>
-                                    @elseif (in_array($reservation->status, ['pending', 'approved'], true))
+                                    @elseif (in_array($reservation->status, \App\Models\Reservation::OPEN_STATUSES, true))
                                         <span class="mr-2 text-xs text-slate-500">Cancellation closed {{ $reservation->cancellationDeadline()->format('M d') }}</span>
                                     @endif
                                     <a href="{{ route('reservations.print', $reservation) }}"

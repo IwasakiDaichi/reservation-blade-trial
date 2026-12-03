@@ -89,7 +89,9 @@
                     <x-input-error class="mt-2" :messages="$errors->get('department_other')" />
                 </div>
             </div>
+        @endif
 
+        @if (in_array($user->role, ['student', 'dean'], true))
             <div>
                 <x-input-label for="mobile_number" :value="__('Mobile Number')" />
 

@@ -18,11 +18,11 @@ class AdminReservationController extends Controller
         $search = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', '');
 
-        if (! in_array($status, ['pending', 'approved', 'rejected', 'cancelled'], true)) {
+        if (! in_array($status, ['awaiting_dean', 'pending', 'approved', 'rejected', 'cancelled'], true)) {
             $status = '';
         }
 
-        $reservations = Reservation::with('user', 'venue', 'department')
+        $reservations = Reservation::with('user', 'venue', 'department', 'dean')
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search) {
                 $like = '%'.$search.'%';
@@ -136,6 +136,12 @@ class AdminReservationController extends Controller
     ) {
         if (! in_array($status, ['approved', 'rejected'], true)) {
             abort(400, 'Invalid reservation status.');
+        }
+
+        if ($reservation->isAwaitingDean()) {
+            return redirect()
+                ->route('admin.reservations.index')
+                ->with('error', 'Reservation #'.$reservation->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.');
         }
 
         $validated = $request->validate([

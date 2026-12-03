@@ -251,6 +251,11 @@
                 <p class="font-bold">Please read before you reserve</p>
                 <ul class="mt-2 list-disc space-y-1 pl-5">
                     <li>Reservations must be made at least <strong>two (2) weeks</strong> before the event. The earliest date you can choose is <strong>{{ \Carbon\Carbon::parse($earliestDate)->format('F j, Y') }}</strong>.</li>
+                    @if (auth()->user()->role === 'dean')
+                        <li>As a dean, your request goes <strong>straight to CPDO</strong>, which makes the final decision.</li>
+                    @else
+                        <li>Your request goes to the <strong>dean of your department</strong> first. After the dean approves it, <strong>CPDO</strong> makes the final decision.</li>
+                    @endif
                     <li>Student activities cannot be held on <strong>Sundays or holidays</strong>, and every activity must <strong>end by 9:00 PM</strong>.</li>
                     <li>You may cancel up to <strong>{{ config('reservation.cancellation_notice_days') }} days</strong> before the reserved date. CPDO may also cancel a reservation, for example when a venue goes under maintenance, and will tell you why.</li>
                     <li><strong>Double booking:</strong> if another reservation already has the same venue, date and time, we will tell you and ask if you would like to talk to that person. If you say yes, your name and email will be shared with them, and theirs with you, so you can discuss the booking.</li>
