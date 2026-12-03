@@ -38,6 +38,14 @@ php artisan db:seed --class="Database\Seeders\AdminUserSeeder"
 
 This creates or updates `cpdo.admin@example.com`. If `CPDO_ADMIN_PASSWORD` is not set, the seeder falls back to `admin1234`; do not use that fallback for a shared or production environment. Running the seeder again resets the account password to the configured value.
 
+## Deploy a stakeholder demo to Render
+
+The root `render.yaml` configures a free Docker web service. Push the repository to GitHub, create a Render Blueprint from it, and provide the requested environment values when prompted. Generate an application key locally with `php artisan key:generate --show`; do not commit `.env` or paste secrets into the repository. Once Render assigns the service URL, add `APP_URL` with that URL in the service's Environment settings.
+
+Configure Supabase PostgreSQL connection details and create two Supabase Storage buckets before deploying: a private bucket for signatures and a public bucket for venue photos. Enter the S3-compatible Storage credentials and bucket URLs in Render's environment settings. Existing files in local storage are not copied automatically; migrate any current signatures and venue photos to those buckets before switching the deployment to them.
+
+The container applies migrations and runs the database seeders whenever it starts. Set a strong `CPDO_ADMIN_PASSWORD` in Render; the admin seeder resets that account's password to this value on each start. The free Render service sleeps when idle and uses an ephemeral filesystem, so this setup is intended for review/demo use, not production.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\SignatureRole;
 use App\Models\Reservation;
-use App\Notifications\ReservationNotice;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -73,13 +72,15 @@ class AdminReservationController extends Controller
         }
 
         $oldPaths = [];
+        $signatureDisk = config('reservation.signature_disk', 'local');
+
         foreach (SignatureRole::staff() as $role) {
             $file = $files[$role->fileField()] ?? null;
             if (! $file) {
                 continue;
             }
 
-            $path = $file->store('reservations/signatures', 'local');
+            $path = $file->store('reservations/signatures', $signatureDisk);
             if (! is_string($path) || $path === '') {
                 throw new RuntimeException('A reservation signature could not be saved.');
             }
@@ -89,7 +90,7 @@ class AdminReservationController extends Controller
         }
 
         foreach ($oldPaths as $oldPath) {
-            if ($oldPath && Storage::disk('local')->exists($oldPath) && ! Storage::disk('local')->delete($oldPath)) {
+            if ($oldPath && Storage::disk($signatureDisk)->exists($oldPath) && ! Storage::disk($signatureDisk)->delete($oldPath)) {
                 throw new RuntimeException('An older reservation signature could not be removed.');
             }
         }

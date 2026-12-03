@@ -3,14 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\SignatureRole;
+use App\Enums\VenueStatus;
 use App\Models\Equipment;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Models\Venue;
 use App\Notifications\ReservationNotice;
-use Carbon\Carbon;
 use App\Services\ReservationFormPdf;
-use App\Enums\VenueStatus;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -161,7 +161,10 @@ class ReservationController extends Controller
 
         $signaturePath = null;
         if ($request->hasFile('applicant_signature')) {
-            $signaturePath = $request->file('applicant_signature')->store('reservations/signatures', 'local');
+            $signaturePath = $request->file('applicant_signature')->store(
+                'reservations/signatures',
+                config('reservation.signature_disk', 'local')
+            );
             if (! is_string($signaturePath) || $signaturePath === '') {
                 throw new RuntimeException('The applicant signature could not be saved.');
             }
