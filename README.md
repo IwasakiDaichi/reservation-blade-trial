@@ -30,13 +30,21 @@ For a hosted deployment, configure the PHP upload limits and temporary directory
 
 ## Initialize the CPDO administrator account
 
-Set a strong `CPDO_ADMIN_PASSWORD` value in your local `.env`, configure the database, and run migrations before seeding:
+Set `CPDO_ADMIN_EMAIL` and a strong `CPDO_ADMIN_PASSWORD` of at least 12 characters in your local `.env`, configure the database, and run migrations before seeding:
 
 ```bash
 php artisan db:seed --class="Database\Seeders\AdminUserSeeder"
 ```
 
-This creates or updates `cpdo.admin@example.com`. If `CPDO_ADMIN_PASSWORD` is not set, the seeder falls back to `admin1234`; do not use that fallback for a shared or production environment. Running the seeder again resets the account password to the configured value.
+The seeder creates a CPDO administrator for that email only when no account with the email already exists. Running it again does not replace an existing account or change its password. The seeder reads these values through Laravel configuration, so it also works when configuration is cached.
+
+## Deploy a stakeholder demo to Render
+
+The root `render.yaml` configures a free Docker web service and a Render PostgreSQL database. Push the repository to GitHub, create a Render Blueprint from it, and provide the requested environment values when prompted. Render maps the PostgreSQL resource's host, port, database, username, and password into the application's `DB_*` variables. Generate an application key locally with `php artisan key:generate --show`; do not commit `.env` or paste secrets into the repository. Once Render assigns the service URL, add `APP_URL` with that URL in the service's Environment settings.
+
+Create two Supabase Storage buckets before deploying: a private bucket for uploaded files and signatures, and a public bucket for venue photos. Enter the S3-compatible Storage endpoint, credentials, and bucket values in Render's environment settings. Supabase is used only for file storage; application data, sessions, cache, and queued jobs use Render PostgreSQL. Existing files in local storage are not copied automatically; migrate any current signatures and venue photos to those buckets before switching the deployment to them.
+
+The container applies migrations and runs the database seeders before Apache starts. Set `CPDO_ADMIN_EMAIL` and a strong `CPDO_ADMIN_PASSWORD` of at least 12 characters in Render. The seeder creates the administrator only if that email is not already in the database; it does not replace an existing account or reset its password on restart. The free Render service sleeps when idle and uses an ephemeral filesystem, so this setup is intended for review/demo use, not production.
 
 ## About Laravel
 

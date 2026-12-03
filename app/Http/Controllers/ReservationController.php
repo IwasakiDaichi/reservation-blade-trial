@@ -162,7 +162,10 @@ class ReservationController extends Controller
 
         $signaturePath = null;
         if ($request->hasFile('applicant_signature')) {
-            $signaturePath = $request->file('applicant_signature')->store('reservations/signatures', 'local');
+            $signaturePath = $request->file('applicant_signature')->store(
+                'reservations/signatures',
+                config('reservation.signature_disk', 'local')
+            );
             if (! is_string($signaturePath) || $signaturePath === '') {
                 throw new RuntimeException('The applicant signature could not be saved.');
             }
