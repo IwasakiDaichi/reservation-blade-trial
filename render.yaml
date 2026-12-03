@@ -2,7 +2,7 @@ services:
   - type: web
     name: reservation-blade-trial
     runtime: docker
-    branch: integration/dean-render
+    branch: master
     region: singapore
     plan: free
     dockerfilePath: ./Dockerfile
