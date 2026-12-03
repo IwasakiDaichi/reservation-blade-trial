@@ -17,6 +17,12 @@ services:
         value: "false"
       - key: APP_KEY
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
       - key: TRUSTED_PROXIES
         value: "*"
       - key: DB_CONNECTION

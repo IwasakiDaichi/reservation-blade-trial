@@ -46,6 +46,16 @@ Create two Supabase Storage buckets before deploying: a private bucket for uploa
 
 The container applies migrations and runs the database seeders before Apache starts. Set `CPDO_ADMIN_EMAIL` and a strong `CPDO_ADMIN_PASSWORD` of at least 12 characters in Render. The seeder creates the administrator only if that email is not already in the database; it does not replace an existing account or reset its password on restart. The free Render service sleeps when idle and uses an ephemeral filesystem, so this setup is intended for review/demo use, not production.
 
+### Configure Google OAuth on Render
+
+In Google Cloud Console, configure the OAuth consent screen for the intended users, then create an OAuth 2.0 Client ID with the **Web application** application type. Add the Render service's exact HTTPS callback address to **Authorized redirect URIs**:
+
+```text
+https://<your-render-service>.onrender.com/auth/google/callback
+```
+
+Replace `<your-render-service>` with the service hostname assigned by Render (or use the custom domain if the service uses one). The application callback route is `/auth/google/callback`; it must match exactly, including HTTPS and the path. In the Render web service's **Environment** settings, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the values from that Google OAuth client, and set `GOOGLE_REDIRECT_URI` to the same callback URL registered in Google Cloud Console. `render.yaml` declares these values with `sync: false`, so credentials are entered in Render and are not stored in the repository. Keep the client secret private.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
