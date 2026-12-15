@@ -20,22 +20,33 @@ class AdminUserSeeder extends Seeder
             );
         }
 
-        $admin = User::firstOrCreate(
-            ['email' => trim($email)],
-            [
+        $email = strtolower(trim($email));
+
+        $accounts = User::whereRaw('LOWER(email) = ?', [$email])->get();
+
+        if ($accounts->count() > 1) {
+            throw new RuntimeException('CPDO_ADMIN_EMAIL matches multiple existing accounts; resolve the email collision before seeding.');
+        }
+
+        $admin = $accounts->first();
+
+        if (! $admin) {
+            $admin = User::create([
                 'name' => 'CPDO Administrator',
+                'email' => $email,
                 'password' => Hash::make($password),
                 'role' => 'cpdo_admin',
                 'email_verified_at' => now(),
-            ]
-        );
-
-        if ($admin->role !== 'cpdo_admin') {
+            ]);
+        } elseif ($admin->role !== 'cpdo_admin') {
             throw new RuntimeException(sprintf(
                 'CPDO_ADMIN_EMAIL "%s" already belongs to an account with role "%s"; configure an unused email for the CPDO administrator.',
                 $admin->email,
                 $admin->role
             ));
+        } elseif ($admin->email !== $email) {
+            $admin->email = $email;
+            $admin->save();
         }
     }
 }

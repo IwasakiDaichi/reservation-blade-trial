@@ -85,7 +85,7 @@ class CpdoAlertsTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.reservations.index'))
             ->assertOk()
-            ->assertSeeHtml('<span class="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">2</span>');
+            ->assertSeeHtml('<span class="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" title="Pending requests">2</span>');
 
         $this->actingAs($admin)->get(route('notifications.index'))->assertOk();
     }

@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -18,7 +17,7 @@ return new class extends Migration
         DB::table('users')->insert([
             'name' => 'CPDO Walk-in Desk',
             'email' => self::EMAIL,
-            'password' => bcrypt(Str::random(40)), // sign in is through Google, not a password
+            'password' => null, // the deployment seeder provisions the CPDO login credential
             'role' => 'walk_in',
             'email_verified_at' => now(),
             'created_at' => now(),
@@ -28,6 +27,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::table('users')->where('email', self::EMAIL)->where('role', 'walk_in')->delete();
+        // The account may have existed before this migration, so never delete it on rollback.
     }
 };

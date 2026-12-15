@@ -107,6 +107,6 @@ class AdminUserSeederTest extends TestCase
             }
         }
 
-        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseMissing('users', ['role' => 'cpdo_admin']);
     }
 }

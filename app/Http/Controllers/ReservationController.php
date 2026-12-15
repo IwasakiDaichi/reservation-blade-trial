@@ -175,35 +175,8 @@ class ReservationController extends Controller
             }
         }
 
-        $reservation = DB::transaction(function () use ($user, $isWalkIn, $validated, $venue, $startDate, $endDate, $signaturePath) {
-            $reservation = Reservation::create([
-                'user_id' => $user->id,
-                'applicant_name' => $isWalkIn ? $validated['applicant_name'] : null,
-                'applicant_email' => $isWalkIn ? ($validated['applicant_email'] ?? null) : null,
-                'applicant_department' => $isWalkIn ? $validated['applicant_department'] : null,
-                'department_id' => $isWalkIn ? null : $user->department_id,
-                'mobile_number' => $isWalkIn ? $validated['applicant_mobile'] : $user->mobile_number,
-                'purpose' => $validated['purpose'],
-                'venue_id' => $venue?->id,
-                'other_venue' => $venue ? null : ($validated['otherVenue'] ?? null),
-
-                // Keep the existing fields working with older pages.
-                'reserved_date' => $startDate,
-                'time' => $validated['startTime'].' - '.$validated['endTime'],
-
-                // New date-range and time-range fields.
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-                'start_time' => $validated['startTime'],
-                'end_time' => $validated['endTime'],
-
-                'other_requirements' => $validated['otherRequrements1'] ?? null,
-                'agreed' => true,
-                // The dean of the student's department approves first; no dean account = straight to CPDO.
-                'status' => Reservation::initialStatusFor($user->department_id, $user->role),
-            ]);
         try {
-            $submission = DB::transaction(function () use ($user, $validated, $venue, $startDate, $endDate, $signaturePath) {
+            $submission = DB::transaction(function () use ($user, $isWalkIn, $validated, $venue, $startDate, $endDate, $signaturePath) {
                 if ($venue) {
                     $lockedVenue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
 
@@ -230,8 +203,11 @@ class ReservationController extends Controller
 
                 $reservation = Reservation::create([
                     'user_id' => $user->id,
-                    'department_id' => $user->department_id,
-                    'mobile_number' => $user->mobile_number,
+                    'applicant_name' => $isWalkIn ? $validated['applicant_name'] : null,
+                    'applicant_email' => $isWalkIn ? ($validated['applicant_email'] ?? null) : null,
+                    'applicant_department' => $isWalkIn ? $validated['applicant_department'] : null,
+                    'department_id' => $isWalkIn ? null : $user->department_id,
+                    'mobile_number' => $isWalkIn ? $validated['applicant_mobile'] : $user->mobile_number,
                     'purpose' => $validated['purpose'],
                     'venue_id' => $venue?->id,
                     'other_venue' => $venue ? null : ($validated['otherVenue'] ?? null),

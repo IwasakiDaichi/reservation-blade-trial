@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Models\Venue;
+use Database\Seeders\WalkInDeskSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -20,6 +21,13 @@ class DeanApprovalTest extends TestCase
 {
     use PicksEventDates;
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['reservation.ub_email_domains' => ['ubaguio.edu']]);
+    }
 
     private function dean(Department $department, ?string $email = null): User
     {
@@ -274,6 +282,7 @@ class DeanApprovalTest extends TestCase
     public function test_a_student_cannot_become_a_dean_by_using_the_dean_page(): void
     {
         $student = $this->student(Department::factory()->create());
+        $student->update(['email' => 'student@s.ubaguio.edu']);
         $this->fakeGoogleUser($student->email);
 
         $this->withSession(['login_portal' => 'dean'])
@@ -451,8 +460,10 @@ class DeanApprovalTest extends TestCase
     public function test_walk_in_desk_account_signs_in_on_the_cpdo_page_with_its_password(): void
     {
         $this->assertSame('walk_in', User::where('email', 'reservations@e.ubaguio.edu')->value('role'));
+        config(['services.walk_in_desk.password' => 'Configured-Walkin-Password-123']);
+        app(WalkInDeskSeeder::class)->run();
 
-        $this->post(route('login'), ['email' => 'reservations@e.ubaguio.edu', 'password' => 'Walkintry'])
+        $this->post(route('login'), ['email' => 'reservations@e.ubaguio.edu', 'password' => 'Configured-Walkin-Password-123'])
             ->assertRedirect(route('dashboard'));
         $this->assertAuthenticated();
 

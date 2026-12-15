@@ -14,9 +14,12 @@ return [
 
     'venue_image_disk' => env('VENUE_IMAGE_DISK', 'public'),
 
-    // Students log in with a University of Baguio Google account. Comma-separated list in .env,
-    // e.g. UB_EMAIL_DOMAINS=ubaguio.edu. Subdomains (s.ubaguio.edu) are included. Leave empty to allow any Google account.
-    'ub_email_domains' => array_values(array_filter(array_map('trim', explode(',', (string) env('UB_EMAIL_DOMAINS', 'ubaguio.edu'))))),
+    // Comma-separated Google sign-in allowlist. Subdomains of each domain are accepted.
+    // An unset or empty value produces an empty list, which rejects Google sign-in.
+    'ub_email_domains' => array_values(array_filter(
+        array_map(static fn (string $domain): string => strtolower(trim($domain)), explode(',', (string) env('UB_EMAIL_DOMAINS', ''))),
+        static fn (string $domain): bool => $domain !== '',
+    )),
 
     // Also e-mail students when CPDO affects their reservation. Needs working mail settings in .env.
     'notify_by_email' => (bool) env('RESERVATION_NOTIFY_EMAIL', false),
