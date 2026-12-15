@@ -42,19 +42,30 @@ class GoogleAuthController extends Controller
             ->redirect();
     }
 
-    /** True when the email belongs to one of the configured UB domains (or any email if none are configured). */
+    /** True only when the email matches a configured UB domain or its subdomain. */
     private function isUbEmail(string $email): bool
     {
         $domains = config('reservation.ub_email_domains', []);
 
-        if ($domains === []) {
-            return true;
+        if (! is_array($domains) || $domains === []) {
+            return false;
         }
 
-        $host = strtolower(Str::after($email, '@'));
+        $at = strrpos($email, '@');
+
+        if ($at === false || $at === strlen($email) - 1) {
+            return false;
+        }
+
+        $host = strtolower(substr($email, $at + 1));
 
         foreach ($domains as $domain) {
-            $domain = strtolower($domain);
+            if (! is_string($domain) || trim($domain) === '') {
+                continue;
+            }
+
+            $domain = strtolower(trim($domain));
+
             if ($host === $domain || str_ends_with($host, '.'.$domain)) {
                 return true;
             }
@@ -83,13 +94,17 @@ class GoogleAuthController extends Controller
     {
         $googleUser = Socialite::driver('google')->user();
 
-        $email = $googleUser->getEmail();
+        $email = strtolower(trim((string) $googleUser->getEmail()));
 
         if (!$email || !($googleUser->user['email_verified'] ?? false)) {
             abort(403, 'A verified Google email address is required.');
         }
 
         $portal = session()->pull('login_portal', 'student');
+
+        if (! $this->isUbEmail($email)) {
+            return redirect('/')->with('login_error', 'Please log in with your University of Baguio account (for example name@s.ubaguio.edu). Other Google accounts cannot be used.');
+        }
 
         if ($portal === 'dean') {
             return $this->deanCallback($email);
@@ -100,11 +115,7 @@ class GoogleAuthController extends Controller
             return redirect()->route('dean.login')->with('login_error', 'This is a dean account. Please sign in here with your UB account.');
         }
 
-        if (! $this->isUbEmail($email)) {
-            return redirect('/')->with('login_error', 'Please log in with your University of Baguio account (for example name@s.ubaguio.edu). Other Google accounts cannot be used.');
-        }
-
-        $user = User::where('email', $email)->first();
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if ($user && in_array($user->role, ['cpdo_admin', 'walk_in'], true)) {
             return redirect('/')->with('login_error', 'This account is a CPDO account. Please use "CPDO sign in" with your email and password.');

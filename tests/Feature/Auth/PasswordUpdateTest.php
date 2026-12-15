@@ -48,4 +48,20 @@ class PasswordUpdateTest extends TestCase
             ->assertSessionHasErrorsIn('updatePassword', 'current_password')
             ->assertRedirect('/profile');
     }
+
+    public function test_walk_in_password_cannot_be_changed_through_the_profile_password_endpoint(): void
+    {
+        $user = User::factory()->create(['role' => 'walk_in']);
+        $existingHash = $user->password;
+
+        $this->actingAs($user)
+            ->put('/password', [
+                'current_password' => 'password',
+                'password' => 'replacement-password',
+                'password_confirmation' => 'replacement-password',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame($existingHash, $user->fresh()->password);
+    }
 }

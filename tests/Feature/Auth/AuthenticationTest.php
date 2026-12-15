@@ -3,7 +3,9 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -26,6 +28,38 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    public function test_login_normalizes_lowercase_email(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'cpdo.staff@example.com',
+            'role' => 'cpdo_admin',
+        ]);
+
+        $this->post('/login', [
+            'email' => 'cpdo.staff@example.com',
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_normalizes_mixed_case_email_and_keeps_remember_me(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'cpdo.staff@example.com',
+            'role' => 'cpdo_admin',
+        ]);
+
+        $this->post('/login', [
+            'email' => 'CpDo.StAfF@Example.COM',
+            'password' => 'password',
+            'remember' => 'on',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotEmpty($user->fresh()->getRememberToken());
     }
 
     public function test_staff_login_ignores_an_old_intended_page(): void
@@ -61,6 +95,21 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertGuest();
+    }
+
+    public function test_login_rate_limiting_still_locks_out_repeated_failures(): void
+    {
+        Event::fake([Lockout::class]);
+        $credentials = [
+            'email' => 'cpdo.staff@example.com',
+            'password' => 'wrong-password',
+        ];
+
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            $this->post('/login', $credentials)->assertSessionHasErrors('email');
+        }
+
+        Event::assertDispatched(Lockout::class);
     }
 
     public function test_users_can_logout(): void

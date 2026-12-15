@@ -23,6 +23,8 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         sync: false
+      - key: UB_EMAIL_DOMAINS
+        value: ubaguio.edu
       - key: TRUSTED_PROXIES
         value: "*"
       - key: DB_CONNECTION
@@ -78,6 +80,8 @@ services:
       - key: CPDO_ADMIN_EMAIL
         sync: false
       - key: CPDO_ADMIN_PASSWORD
+        sync: false
+      - key: WALK_IN_DESK_PASSWORD
         sync: false
       - key: LOG_CHANNEL
         value: stderr

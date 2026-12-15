@@ -46,5 +46,9 @@ return [
         'password' => env('CPDO_ADMIN_PASSWORD'),
     ],
 
+    'walk_in_desk' => [
+        'password' => env('WALK_IN_DESK_PASSWORD'),
+    ],
+
 
 ];
