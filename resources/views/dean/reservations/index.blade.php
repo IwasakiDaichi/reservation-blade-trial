@@ -51,7 +51,7 @@
                             <tr class="border-t align-top">
                                 <td class="p-3">
                                     {{ $reservation->applicantName() }}
-                                    <div class="text-sm text-gray-500">{{ $reservation->user?->email }}</div>
+                                    <div class="text-sm text-gray-500">{{ $reservation->applicantEmail() }}</div>
                                     <div class="text-xs text-gray-400">Reservation #{{ $reservation->id }}</div>
                                 </td>
 
@@ -126,9 +126,12 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    @else
-                                        <span class="text-sm text-gray-400">-</span>
                                     @endif
+
+                                    <a href="{{ route('reservations.print', $reservation) }}" target="_blank" rel="noopener"
+                                        class="{{ $reservation->status === 'awaiting_dean' ? 'mt-3' : '' }} inline-block text-sm font-semibold text-[#B21F24] underline">
+                                        View form (PDF)
+                                    </a>
                                 </td>
                             </tr>
                         @empty

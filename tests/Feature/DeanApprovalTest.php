@@ -21,8 +21,10 @@ class DeanApprovalTest extends TestCase
     use PicksEventDates;
     use RefreshDatabase;
 
-    private function dean(Department $department, string $email = 'dean@e.ubaguio.edu'): User
+    private function dean(Department $department, ?string $email = null): User
     {
+        $email ??= 'dean'.$department->id.'@e.ubaguio.edu';
+
         return User::factory()->create(['role' => 'dean', 'department_id' => $department->id, 'email' => $email, 'name' => 'Dean '.$department->id]);
     }
 
@@ -395,5 +397,96 @@ class DeanApprovalTest extends TestCase
         $this->actingAs($this->student(Department::factory()->create()))->get(route('dean.calendar'))->assertForbidden();
 
         $this->actingAs($this->admin())->get(route('admin.calendar'))->assertOk()->assertSee('Add activity');
+    }
+
+    public function test_a_dean_can_open_the_pdf_form_of_their_own_department_only(): void
+    {
+        $mine = Department::factory()->create();
+        $other = Department::factory()->create();
+        $dean = $this->dean($mine);
+
+        $this->submit($this->student($mine));
+        $reservation = Reservation::firstOrFail();
+
+        $this->actingAs($dean)->get(route('reservations.print', $reservation))->assertOk();
+        $this->actingAs($this->dean($other))->get(route('reservations.print', $reservation))->assertForbidden();
+    }
+
+    public function test_walk_in_desk_account_reserves_for_a_walk_in_and_it_goes_straight_to_cpdo(): void
+    {
+        $desk = User::factory()->create(['role' => 'walk_in', 'department_id' => null, 'mobile_number' => null]);
+        $cpdo = $this->admin();
+
+        $this->actingAs($desk)->get(route('venues.index'))->assertOk();
+        $this->actingAs($desk)->get(route('reservations.create'))->assertOk()->assertSee('Walk-in applicant');
+
+        $this->submit($desk)->assertSessionHasErrors(['applicant_name', 'applicant_mobile', 'applicant_email', 'applicant_department']);
+        $this->assertSame(0, Reservation::count());
+
+        $this->submit($desk, ['applicant_name' => 'Juan Dela Cruz', 'applicant_mobile' => '09179998888', 'applicant_email' => 'juan@example.com', 'applicant_department' => 'Department of Health'])
+            ->assertSessionHasNoErrors();
+
+        $reservation = Reservation::firstOrFail();
+        $this->assertSame('pending', $reservation->status);
+        $this->assertSame('Juan Dela Cruz', $reservation->applicantName());
+        $this->assertSame('juan@example.com', $reservation->applicantEmail());
+        $this->assertSame('09179998888', $reservation->mobile_number);
+        $this->assertNull($reservation->department_id);
+        $this->assertSame('Department of Health', $reservation->departmentName());
+        $this->assertSame(1, $cpdo->notifications()->count());
+
+        $this->actingAs($cpdo)->get(route('admin.reservations.index'))->assertOk()->assertSee('Juan Dela Cruz');
+        $this->actingAs($desk)->get(route('reservations.print', $reservation))->assertOk();
+    }
+
+    public function test_walk_in_desk_cannot_use_staff_or_dean_pages(): void
+    {
+        $desk = User::factory()->create(['role' => 'walk_in']);
+
+        $this->actingAs($desk)->get(route('admin.reservations.index'))->assertForbidden();
+        $this->actingAs($desk)->get(route('dean.reservations.index'))->assertForbidden();
+        $this->actingAs($desk)->get(route('dashboard'))->assertRedirect(route('venues.index'));
+    }
+
+    public function test_walk_in_desk_account_signs_in_on_the_cpdo_page_with_its_password(): void
+    {
+        $this->assertSame('walk_in', User::where('email', 'reservations@e.ubaguio.edu')->value('role'));
+
+        $this->post(route('login'), ['email' => 'reservations@e.ubaguio.edu', 'password' => 'Walkintry'])
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticated();
+
+        $this->get(route('dashboard'))->assertRedirect(route('venues.index'));
+    }
+
+    public function test_cpdo_list_hides_reservation_ids_and_searches_by_name_department_and_reason(): void
+    {
+        $department = Department::factory()->create(['name' => 'College of Nursing']);
+        $student = $this->student($department);
+        $student->update(['name' => 'Maria Santos']);
+        $this->submit($student, ['purpose' => 'Blood donation drive']);
+        $reservation = Reservation::firstOrFail();
+        $cpdo = $this->admin();
+
+        $page = $this->actingAs($cpdo)->get(route('admin.reservations.index'));
+        $page->assertOk()->assertDontSee('Reservation #'.$reservation->id);
+
+        foreach (['Maria Santos', 'College of Nursing', 'Blood donation'] as $term) {
+            $this->actingAs($cpdo)->get(route('admin.reservations.index', ['q' => $term]))->assertSee('Blood donation drive');
+        }
+
+        // The old "search by number" no longer matches anything.
+        $this->actingAs($cpdo)->get(route('admin.reservations.index', ['q' => (string) $reservation->id]))->assertDontSee('Blood donation drive');
+    }
+
+    public function test_the_calendar_shows_the_department_a_walk_in_typed(): void
+    {
+        $desk = User::factory()->create(['role' => 'walk_in']);
+        $this->submit($desk, ['applicant_name' => 'Ana Cruz', 'applicant_mobile' => '09170000001', 'applicant_email' => 'ana@example.com', 'applicant_department' => 'Department of Health']);
+        $reservation = Reservation::firstOrFail();
+        $reservation->update(['status' => 'approved']);
+
+        $this->assertSame('Department of Health', $reservation->fresh()->departmentName());
+        $this->actingAs($this->admin())->get(route('admin.calendar', ['month' => $reservation->start_date->format('Y-m')]))->assertOk()->assertSee('Department of Health');
     }
 }

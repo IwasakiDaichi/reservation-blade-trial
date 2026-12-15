@@ -29,7 +29,7 @@
         ];
     }
 
-    $roleLabel = ['cpdo_admin' => 'CPDO staff', 'dean' => 'Dean'.($user->department ? ' - '.$user->department->name : '')][$role] ?? 'Student';
+    $roleLabel = ['cpdo_admin' => 'CPDO staff', 'walk_in' => 'CPDO walk-in desk', 'dean' => 'Dean'.($user->department ? ' - '.$user->department->name : '')][$role] ?? 'Student';
 @endphp
 
 <nav x-data="{ menu: false }" @keydown.escape.window="menu = false" class="print:hidden sticky top-0 z-50 border-b border-[#F1C9CC] bg-white">
@@ -84,7 +84,7 @@
                                         <span class="block truncate text-xs text-slate-500">{{ $desc }}</span>
                                     </span>
                                     @if ($badge > 0)
-                                        <span class="inline-flex min-w-5 items-center justify-center rounded-full {{ $badgeColor }} px-1.5 text-xs font-bold text-white">{{ $badge }}</span>
+                                        <span class="inline-flex min-w-5 items-center justify-center rounded-full {{ $badgeColor }} px-1.5 text-xs font-bold text-white"@if ($route === 'admin.reservations.index') title="Pending requests"@endif>{{ $badge }}</span>
                                     @endif
                                 </a>
                             @endforeach
@@ -94,7 +94,9 @@
                             <p class="px-2 text-sm font-semibold text-[#1A202C]">{{ $user->name }}</p>
                             <p class="break-all px-2 text-xs text-slate-500">{{ $user->email }} &middot; {{ $roleLabel }}</p>
                             <div class="mt-2 space-y-1">
-                                <a href="{{ route('profile.edit') }}" class="block rounded-xl px-2.5 py-2 text-sm font-medium hover:bg-slate-100">Profile</a>
+                                @unless ($role === 'walk_in')
+                                    <a href="{{ route('profile.edit') }}" class="block rounded-xl px-2.5 py-2 text-sm font-medium hover:bg-slate-100">Profile</a>
+                                @endunless
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
                                     <button type="submit" class="block w-full rounded-xl px-2.5 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50">Log Out</button>
@@ -138,7 +140,9 @@
                                 <p class="mt-1 text-xs font-semibold text-[#B21F24]">{{ $roleLabel }}</p>
                             </div>
 
-                            <x-dropdown-link :href="route('profile.edit')">Profile</x-dropdown-link>
+                            @unless ($role === 'walk_in')
+                                <x-dropdown-link :href="route('profile.edit')">Profile</x-dropdown-link>
+                            @endunless
 
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf

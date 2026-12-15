@@ -26,7 +26,7 @@
                 <div class="flex-1">
                     <label for="q" class="block text-sm font-medium text-gray-700">Search</label>
                     <input id="q" type="search" name="q" value="{{ $search }}"
-                        placeholder="Reservation ID, applicant name or email, department, venue, purpose..."
+                        placeholder="Search by name, department or reason for reservation..."
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                 </div>
 
@@ -87,12 +87,11 @@
                                 <td class="p-3">
                                     {{ $reservation->applicantName() }}
                                     <div class="text-sm text-gray-500">
-                                        {{ $reservation->user?->email }}
+                                        {{ $reservation->applicantEmail() }}
                                     </div>
-                                    <div class="text-xs text-gray-400">Reservation #{{ $reservation->id }}</div>
                                 </td>
 
-                                <td class="p-3">{{ $reservation->department?->name }}</td>
+                                <td class="p-3">{{ $reservation->departmentName() }}</td>
 
                                 <td class="p-3">
                                     {{ $reservation->venue?->name ?? 'Other venue' }}
@@ -136,7 +135,7 @@
                                         <div class="mt-1 max-w-[14rem] rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
                                             Overlaps with
                                             @foreach ($overlaps as $other)
-                                                #{{ $other->id }} ({{ $other->status }}){{ $loop->last ? '' : ',' }}
+                                                {{ $other->applicantName() }} ({{ $other->statusLabel() }}){{ $loop->last ? '' : ',' }}
                                             @endforeach
                                         </div>
                                     @endif

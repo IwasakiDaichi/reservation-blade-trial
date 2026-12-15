@@ -24,6 +24,9 @@ class Reservation extends Model
 
     protected $fillable = [
         'user_id',
+        'applicant_name',
+        'applicant_email',
+        'applicant_department',
         'department_id',
         'mobile_number',
         'purpose',
@@ -101,7 +104,7 @@ class Reservation extends Model
     public static function initialStatusFor(?int $departmentId, ?string $applicantRole = null): string
     {
         // A dean's own reservation has no one above them in the department: it goes straight to CPDO.
-        if ($applicantRole === 'dean') {
+        if (in_array($applicantRole, ['dean', 'walk_in'], true)) {
             return 'pending';
         }
 
@@ -160,6 +163,10 @@ class Reservation extends Model
     /** Sends the student an in-app notice. A notification problem never blocks the action that triggered it. */
     public function notifyApplicant(string $title, string $message, ?string $url = null): void
     {
+        if ($this->isWalkIn()) {
+            return; // the shared desk account is not a person's inbox
+        }
+
         try {
             $this->user?->notify(new ReservationNotice($title, $message, $url ?? route('reservations.index')));
         } catch (\Throwable $e) {
@@ -169,7 +176,24 @@ class Reservation extends Model
 
     public function applicantName(): string
     {
-        return $this->user?->name ?? 'Unknown applicant';
+        // Walk-ins book through the shared desk account, so their own name is kept on the reservation.
+        return $this->applicant_name ?: ($this->user?->name ?? 'Unknown applicant');
+    }
+
+    public function applicantEmail(): ?string
+    {
+        return $this->applicant_name ? $this->applicant_email : $this->user?->email;
+    }
+
+    /** The department's name; for a walk-in, whatever they typed (e.g. "Department of Health"). */
+    public function departmentName(): string
+    {
+        return $this->department?->name ?? ($this->applicant_department ?? '');
+    }
+
+    public function isWalkIn(): bool
+    {
+        return filled($this->applicant_name);
     }
 
     /** "Dec 05, 2026" or "Dec 05, 2026 - Dec 07, 2026". */

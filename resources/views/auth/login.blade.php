@@ -6,7 +6,7 @@
     </a>
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-[#1A202C]">CPDO staff sign in</h1>
-        <p class="mt-1 text-sm text-[#4A5568]">Students do not sign in here. Go back to the home page and choose <strong>Log in with your student account</strong>.</p>
+        <p class="mt-1 text-sm text-[#4A5568]">Students do not sign in here. (The CPDO walk-in desk uses this page too.) Go back to the home page and choose <strong>Log in with your student account</strong>.</p>
     </div>
 
     <form method="POST" action="{{ route('login') }}">

@@ -126,8 +126,9 @@ class CpdoAlertsTest extends TestCase
         $this->actingAs($this->admin())->get(route('admin.reservations.index'))
             ->assertOk()
             ->assertSee('Overlaps with')
-            ->assertSee('#'.$a->id.' (pending)')
-            ->assertSee('#'.$b->id.' (pending)');
+            // CPDO does not see reservation numbers: overlaps are named by the reserver.
+            ->assertSee($a->applicantName())
+            ->assertSee($b->applicantName());
     }
 
     public function test_cancel_option_only_shows_for_approved_reservations_since_pending_ones_have_reject(): void
