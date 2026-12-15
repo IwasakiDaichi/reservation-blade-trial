@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class Venue extends Model
 {
@@ -95,9 +96,11 @@ class Venue extends Model
         ));
     }
 
-    /** Public URL of the venue photo, or null. Needs `php artisan storage:link`. */
+    /** Public URL of the venue photo on the configured image disk, or null. */
     public function imageUrl(): ?string
     {
-        return $this->image_path ? asset('storage/'.$this->image_path) : null;
+        return $this->image_path
+            ? Storage::disk(config('reservation.venue_image_disk', 'public'))->url($this->image_path)
+            : null;
     }
 }

@@ -118,13 +118,14 @@ class AdminVenueController extends Controller
         }
 
         if ($request->hasFile('image')) {
-            $data['image_path'] = $request->file('image')->store('venues', 'public');
+            $venueImageDisk = config('reservation.venue_image_disk', 'public');
+            $data['image_path'] = $request->file('image')->store('venues', $venueImageDisk);
 
             if ($venue?->image_path) {
-                Storage::disk('public')->delete($venue->image_path);
+                Storage::disk($venueImageDisk)->delete($venue->image_path);
             }
         } elseif ($request->boolean('remove_image') && $venue?->image_path) {
-            Storage::disk('public')->delete($venue->image_path);
+            Storage::disk(config('reservation.venue_image_disk', 'public'))->delete($venue->image_path);
             $data['image_path'] = null;
         }
 

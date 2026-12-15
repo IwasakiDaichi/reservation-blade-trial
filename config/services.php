@@ -41,5 +41,10 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'cpdo_admin' => [
+        'email' => env('CPDO_ADMIN_EMAIL'),
+        'password' => env('CPDO_ADMIN_PASSWORD'),
+    ],
+
 
 ];

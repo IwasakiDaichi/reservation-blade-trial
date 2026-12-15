@@ -85,7 +85,7 @@ class CpdoAlertsTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.reservations.index'))
             ->assertOk()
-            ->assertSee('title="Pending requests">2', false);
+            ->assertSeeHtml('<span class="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">2</span>');
 
         $this->actingAs($admin)->get(route('notifications.index'))->assertOk();
     }
@@ -104,6 +104,24 @@ class CpdoAlertsTest extends TestCase
         $this->assertSame('approved', $approved->fresh()->status);
     }
 
+    public function test_only_one_of_two_overlapping_pending_requests_can_be_approved(): void
+    {
+        $venue = Venue::factory()->create();
+        $first = $this->booking($this->student(), $venue, 'pending');
+        $second = $this->booking($this->student(), $venue, 'pending');
+
+        $this->actingAs($this->admin())
+            ->patch(route('admin.reservations.updateStatus', [$first, 'approved']))
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->admin())
+            ->patch(route('admin.reservations.updateStatus', [$second, 'approved']))
+            ->assertSessionHas('error');
+
+        $this->assertSame('approved', $first->fresh()->status);
+        $this->assertSame('pending', $second->fresh()->status);
+    }
+
     public function test_cpdo_can_approve_back_to_back_requests(): void
     {
         $venue = Venue::factory()->create();
@@ -115,6 +133,42 @@ class CpdoAlertsTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame('approved', $pending->fresh()->status);
+    }
+
+    public function test_cpdo_can_reject_a_pending_reservation(): void
+    {
+        $pending = $this->booking($this->student(), Venue::factory()->create(), 'pending');
+
+        $this->actingAs($this->admin())
+            ->patch(route('admin.reservations.updateStatus', [$pending, 'rejected']), [
+                'rejection_reason' => 'The event details need revision.',
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame('rejected', $pending->fresh()->status);
+        $this->assertSame('The event details need revision.', $pending->fresh()->rejection_reason);
+    }
+
+    public function test_cpdo_cannot_decide_reservations_outside_the_pending_status(): void
+    {
+        $admin = $this->admin();
+
+        foreach (['awaiting_dean', 'cancelled', 'rejected', 'approved'] as $sourceStatus) {
+            foreach (['approved', 'rejected'] as $decision) {
+                $reservation = $this->booking(
+                    $this->student(),
+                    Venue::factory()->create(),
+                    $sourceStatus
+                );
+
+                $this->actingAs($admin)
+                    ->patch(route('admin.reservations.updateStatus', [$reservation, $decision]))
+                    ->assertRedirect(route('admin.reservations.index'))
+                    ->assertSessionHas('error');
+
+                $this->assertSame($sourceStatus, $reservation->fresh()->status);
+            }
+        }
     }
 
     public function test_overlapping_pending_requests_are_flagged_in_the_list(): void

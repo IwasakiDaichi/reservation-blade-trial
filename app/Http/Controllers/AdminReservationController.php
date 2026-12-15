@@ -4,9 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\SignatureRole;
 use App\Models\Reservation;
-use App\Notifications\ReservationNotice;
+use App\Models\Venue;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -70,13 +71,15 @@ class AdminReservationController extends Controller
         }
 
         $oldPaths = [];
+        $signatureDisk = config('reservation.signature_disk', 'local');
+
         foreach (SignatureRole::staff() as $role) {
             $file = $files[$role->fileField()] ?? null;
             if (! $file) {
                 continue;
             }
 
-            $path = $file->store('reservations/signatures', 'local');
+            $path = $file->store('reservations/signatures', $signatureDisk);
             if (! is_string($path) || $path === '') {
                 throw new RuntimeException('A reservation signature could not be saved.');
             }
@@ -86,7 +89,7 @@ class AdminReservationController extends Controller
         }
 
         foreach ($oldPaths as $oldPath) {
-            if ($oldPath && Storage::disk('local')->exists($oldPath) && ! Storage::disk('local')->delete($oldPath)) {
+            if ($oldPath && Storage::disk($signatureDisk)->exists($oldPath) && ! Storage::disk($signatureDisk)->delete($oldPath)) {
                 throw new RuntimeException('An older reservation signature could not be removed.');
             }
         }
@@ -141,6 +144,12 @@ class AdminReservationController extends Controller
                 ->with('error', 'The reservation of '.$reservation->applicantName().' is still waiting for the department dean. CPDO can decide once the dean approves it.');
         }
 
+        if ($reservation->status !== 'pending') {
+            return redirect()
+                ->route('admin.reservations.index')
+                ->with('error', 'Only pending reservations can be approved or rejected.');
+        }
+
         $validated = $request->validate([
             'rejection_reason' => [
                 $status === 'rejected' ? 'required' : 'nullable',
@@ -149,28 +158,56 @@ class AdminReservationController extends Controller
             ],
         ]);
 
-        if ($status === 'approved' && $reservation->venue && ! $reservation->venue->isReservable()) {
-            return redirect()
-                ->route('admin.reservations.index')
-                ->with('error', $reservation->venue->name.' is currently '.strtolower($reservation->venue->status->label()).' and cannot be approved. Set it to Active first, or reject this request.');
-        }
+        $error = DB::transaction(function () use ($reservation, $status, $validated) {
+            $venue = $reservation->venue_id
+                ? Venue::query()->lockForUpdate()->findOrFail($reservation->venue_id)
+                : null;
 
-        if ($status === 'approved') {
-            $taken = $reservation->overlappingOthers()->firstWhere('status', 'approved');
+            $current = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
 
             if ($taken) {
                 return redirect()
                     ->route('admin.reservations.index')
                     ->with('error', 'Cannot approve: this overlaps the approved reservation of '.$taken->applicantName().' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.');
+            if ($current->isAwaitingDean()) {
+                return 'Reservation #'.$current->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.';
             }
-        }
 
-        $reservation->update([
-            'status' => $status,
-            'rejection_reason' => $status === 'rejected'
-                ? $validated['rejection_reason']
-                : null,
-        ]);
+            if ($current->status !== 'pending') {
+                return 'Only pending reservations can be approved or rejected.';
+            }
+
+            if ($venue) {
+                $current->setRelation('venue', $venue);
+            }
+
+            if ($status === 'approved' && $venue && ! $venue->isReservable()) {
+                return $venue->name.' is currently '.strtolower($venue->status->label()).' and cannot be approved. Set it to Active first, or reject this request.';
+            }
+
+            if ($status === 'approved') {
+                $taken = $current->overlappingOthers()->firstWhere('status', 'approved');
+
+                if ($taken) {
+                    return 'Cannot approve: this overlaps approved reservation #'.$taken->id.' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.';
+                }
+            }
+
+            $current->update([
+                'status' => $status,
+                'rejection_reason' => $status === 'rejected'
+                    ? $validated['rejection_reason']
+                    : null,
+            ]);
+
+            return null;
+        }, 3);
+
+        if ($error !== null) {
+            return redirect()
+                ->route('admin.reservations.index')
+                ->with('error', $error);
+        }
 
         return redirect()
             ->route('admin.reservations.index')

@@ -13,10 +13,13 @@ use setasign\Fpdi\Fpdi;
 
 class ReservationFormPdf
 {
-    private const PAGE_WIDTH  = 215.9;
+    private const PAGE_WIDTH = 215.9;
+
     private const PAGE_HEIGHT = 330.2;
-    private const MARGIN      = 14.0;
-    private const CW          = 187.9; // content width
+
+    private const MARGIN = 14.0;
+
+    private const CW = 187.9; // content width
 
     public function generate(Reservation $reservation): string
     {
@@ -119,7 +122,7 @@ class ReservationFormPdf
         foreach (array_chunk($venueOptions, 3) as $row) {
             $y = $pdf->GetY();
             foreach ($row as $col => [$value, $label]) {
-                $x       = self::MARGIN + ($col * $colW);
+                $x = self::MARGIN + ($col * $colW);
                 $checked = $reservation->venue_id === $value;
 
                 // Checkbox square
@@ -137,10 +140,10 @@ class ReservationFormPdf
         }
 
         // Others row
-        $otherLabel   = 'Others (pls. specify)';
-        $otherValue   = $isOtherVenue ? ($reservation->other_venue ?? '') : '';
-        $y            = $pdf->GetY() + 0.5;
-        $xOther       = self::MARGIN + 1;
+        $otherLabel = 'Others (pls. specify)';
+        $otherValue = $isOtherVenue ? ($reservation->other_venue ?? '') : '';
+        $y = $pdf->GetY() + 0.5;
+        $xOther = self::MARGIN + 1;
 
         // Checkbox for Others
         $pdf->SetDrawColor(0, 0, 0);
@@ -170,12 +173,12 @@ class ReservationFormPdf
         $dateRange = $reservation->start_date?->format('m/d/Y')
             ?? $reservation->reserved_date?->format('m/d/Y')
             ?? '';
-        if ($reservation->start_date && $reservation->end_date && !$reservation->start_date->isSameDay($reservation->end_date)) {
-            $dateRange .= ' - ' . $reservation->end_date->format('m/d/Y');
+        if ($reservation->start_date && $reservation->end_date && ! $reservation->start_date->isSameDay($reservation->end_date)) {
+            $dateRange .= ' - '.$reservation->end_date->format('m/d/Y');
         }
 
         $timeRange = $reservation->start_time && $reservation->end_time
-            ? Carbon::parse($reservation->start_time)->format('g:i A') . ' - ' . Carbon::parse($reservation->end_time)->format('g:i A')
+            ? Carbon::parse($reservation->start_time)->format('g:i A').' - '.Carbon::parse($reservation->end_time)->format('g:i A')
             : ($reservation->time ?? '');
 
         $this->drawSideBySideField($pdf, 'Reserved Date(s)', $dateRange, $lw, 'Time', $timeRange, $rw, true);
@@ -187,129 +190,129 @@ class ReservationFormPdf
     }
 
     private function drawRequirementsSection(Fpdi $pdf, Reservation $reservation): void
-{
-    $pdf->SetFont('Arial', 'B', 8.5);
-    $pdf->Cell(0, 5, 'Requirements:', 0, 1);
+    {
+        $pdf->SetFont('Arial', 'B', 8.5);
+        $pdf->Cell(0, 5, 'Requirements:', 0, 1);
 
-    $lx    = self::MARGIN;
-    $rx    = self::MARGIN + self::CW / 2;
-    $colW  = self::CW / 2;
-    $startY = $pdf->GetY();
+        $lx = self::MARGIN;
+        $rx = self::MARGIN + self::CW / 2;
+        $colW = self::CW / 2;
+        $startY = $pdf->GetY();
 
-    // ── LEFT: Equipment ──
-    $y = $startY;
+        // ── LEFT: Equipment ──
+        $y = $startY;
 
-    $pdf->SetFont('Arial', 'B', 8);
-    $pdf->SetXY($lx, $y);
-    $pdf->Cell($colW, 4.5, 'Equipment:', 0, 0);
-    $y += 4.5;
-
-    $equip = [
-        ['Sound System',   $reservation->equipmentDetails('sound-system')   ?: ($reservation->hasEquipment('sound-system')   ? 'Yes' : '')],
-        ['Microphone',     $reservation->equipmentDetails('microphone')     ?: ($reservation->hasEquipment('microphone')     ? 'Yes' : '')],
-        ['LED Video Wall', $reservation->equipmentDetails('led-video-wall') ?: ($reservation->hasEquipment('led-video-wall') ? 'Yes' : '')],
-    ];
-    foreach ($equip as [$label, $val]) {
-        $pdf->SetFont('Arial', '', 8);
-        $pdf->SetXY($lx + 3, $y);
-        $labelText = $label . ':';
-        $lw2 = $pdf->GetStringWidth($this->encode($labelText)) + 2;
-        $pdf->Cell($lw2, 5, $this->encode($labelText), 0, 0);
-        $vx = $lx + 3 + $lw2;
-        $pdf->SetXY($vx, $y);
-        $pdf->Cell($colW - 3 - $lw2 - 2, 5, $this->encode($val), 0, 0);
-        $pdf->SetDrawColor(0, 0, 0);
-        $pdf->Line($vx, $y + 5, $lx + $colW - 2, $y + 5);
-        $y += 5.5;
-    }
-
-    $pdf->SetFont('Arial', 'I', 7);
-    $pdf->SetXY($lx + 3, $y);
-    $pdf->Cell($colW - 3, 4, '(gym and centennial hall only)', 0, 0);
-    $y += 4.5;
-
-    $pdf->SetFont('Arial', 'B', 8);
-    $pdf->SetXY($lx, $y);
-    $pdf->Cell($colW, 4.5, 'Others, please specify:', 0, 0);
-    $y += 4.5;
-
-    $othersText = trim($reservation->other_requirements ?? '');
-
-$otherLines = $othersText !== ''
-    ? preg_split('/\r\n|\r|\n/', $othersText)
-    : [''];
-
-foreach ($otherLines as $i => $line) {
-    $pdf->SetFont('Arial', '', 8);
-
-    $wrappedLines = $this->wrapText(
-        $pdf,
-        $this->encode($line),
-        $colW - 8,
-        8
-    );
-
-    if (empty($wrappedLines)) {
-        $wrappedLines = [''];
-    }
-
-    $pdf->SetXY($lx + 1, $y);
-    $pdf->Cell(5, 4.5, ($i + 1) . '.', 0, 0);
-
-    foreach ($wrappedLines as $wrappedLine) {
-        $pdf->SetXY($lx + 6, $y);
-        $pdf->Cell($colW - 8, 4.5, $wrappedLine, 0, 0);
-
-        $pdf->Line(
-            $lx + 6,
-            $y + 4.5,
-            $lx + $colW - 2,
-            $y + 4.5
-        );
-
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetXY($lx, $y);
+        $pdf->Cell($colW, 4.5, 'Equipment:', 0, 0);
         $y += 4.5;
-    }
 
-    $y += 1;
-}
+        $equip = [
+            ['Sound System',   $reservation->equipmentDetails('sound-system') ?: ($reservation->hasEquipment('sound-system') ? 'Yes' : '')],
+            ['Microphone',     $reservation->equipmentDetails('microphone') ?: ($reservation->hasEquipment('microphone') ? 'Yes' : '')],
+            ['LED Video Wall', $reservation->equipmentDetails('led-video-wall') ?: ($reservation->hasEquipment('led-video-wall') ? 'Yes' : '')],
+        ];
+        foreach ($equip as [$label, $val]) {
+            $pdf->SetFont('Arial', '', 8);
+            $pdf->SetXY($lx + 3, $y);
+            $labelText = $label.':';
+            $lw2 = $pdf->GetStringWidth($this->encode($labelText)) + 2;
+            $pdf->Cell($lw2, 5, $this->encode($labelText), 0, 0);
+            $vx = $lx + 3 + $lw2;
+            $pdf->SetXY($vx, $y);
+            $pdf->Cell($colW - 3 - $lw2 - 2, 5, $this->encode($val), 0, 0);
+            $pdf->SetDrawColor(0, 0, 0);
+            $pdf->Line($vx, $y + 5, $lx + $colW - 2, $y + 5);
+            $y += 5.5;
+        }
 
-    $leftEndY = $y;
+        $pdf->SetFont('Arial', 'I', 7);
+        $pdf->SetXY($lx + 3, $y);
+        $pdf->Cell($colW - 3, 4, '(gym and centennial hall only)', 0, 0);
+        $y += 4.5;
 
-    // ── RIGHT: Physical Set-Up ──
-    $y = $startY;
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetXY($lx, $y);
+        $pdf->Cell($colW, 4.5, 'Others, please specify:', 0, 0);
+        $y += 4.5;
 
-    $pdf->SetFont('Arial', 'B', 8);
-    $pdf->SetXY($rx, $y);
-    $pdf->Cell($colW, 4.5, 'Physical Set-Up:', 0, 0);
-    $y += 4.5;
+        $othersText = trim($reservation->other_requirements ?? '');
 
-    $physical = [
-        ['Flags (UB and Phils.)',         $reservation->hasEquipment('flags')            ? 'Yes' : 'No'],
-        ['Podium',                        $reservation->hasEquipment('podium')           ? 'Yes' : 'No'],
-        ['Number of Platform',            $reservation->hasEquipment('platform')         ? 'Yes' : 'No'],
-        ['Number of Tables',              (string) $reservation->equipmentQuantity('tables')],
-        ['Number of Chairs',              (string) $reservation->equipmentQuantity('chairs')],
-        ['Removal of Rings-Goal (GYM)',   $reservation->hasEquipment('removal-of-rings') ? 'Yes' : 'No'],
-    ];
-    foreach ($physical as $i => [$label, $val]) {
-        $pdf->SetFont('Arial', '', 8);
-        $pdf->SetXY($rx + 1, $y);
-        $pdf->Cell(5, 5, ($i + 1) . '.', 0, 0);
-        $labelText = $label . ':';
-        $lw2 = $pdf->GetStringWidth($this->encode($labelText)) + 1;
-        $pdf->SetXY($rx + 6, $y);
-        $pdf->Cell($lw2, 5, $this->encode($labelText), 0, 0);
-        $vx = $rx + 6 + $lw2;
-        $pdf->SetXY($vx, $y);
-        $pdf->Cell($colW - 6 - $lw2 - 2, 5, $this->encode($val), 0, 0);
-        $pdf->SetDrawColor(0, 0, 0);
-        $pdf->Line($vx, $y + 5, $rx + $colW - 2, $y + 5);
-        $y += 5.5;
-    }
+        $otherLines = $othersText !== ''
+            ? preg_split('/\r\n|\r|\n/', $othersText)
+            : [''];
 
-    $rightEndY = $y;
+        foreach ($otherLines as $i => $line) {
+            $pdf->SetFont('Arial', '', 8);
 
-    $pdf->SetY(max($leftEndY, $rightEndY) + 1);
+            $wrappedLines = $this->wrapText(
+                $pdf,
+                $this->encode($line),
+                $colW - 8,
+                8
+            );
+
+            if (empty($wrappedLines)) {
+                $wrappedLines = [''];
+            }
+
+            $pdf->SetXY($lx + 1, $y);
+            $pdf->Cell(5, 4.5, ($i + 1).'.', 0, 0);
+
+            foreach ($wrappedLines as $wrappedLine) {
+                $pdf->SetXY($lx + 6, $y);
+                $pdf->Cell($colW - 8, 4.5, $wrappedLine, 0, 0);
+
+                $pdf->Line(
+                    $lx + 6,
+                    $y + 4.5,
+                    $lx + $colW - 2,
+                    $y + 4.5
+                );
+
+                $y += 4.5;
+            }
+
+            $y += 1;
+        }
+
+        $leftEndY = $y;
+
+        // ── RIGHT: Physical Set-Up ──
+        $y = $startY;
+
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetXY($rx, $y);
+        $pdf->Cell($colW, 4.5, 'Physical Set-Up:', 0, 0);
+        $y += 4.5;
+
+        $physical = [
+            ['Flags (UB and Phils.)',         $reservation->hasEquipment('flags') ? 'Yes' : 'No'],
+            ['Podium',                        $reservation->hasEquipment('podium') ? 'Yes' : 'No'],
+            ['Platform',            $reservation->hasEquipment('platform') ? 'Yes' : 'No'],
+            ['Number of Tables',              (string) $reservation->equipmentQuantity('tables')],
+            ['Number of Chairs',              (string) $reservation->equipmentQuantity('chairs')],
+            ['Removal of Rings-Goal (GYM)',   $reservation->hasEquipment('removal-of-rings') ? 'Yes' : 'No'],
+        ];
+        foreach ($physical as $i => [$label, $val]) {
+            $pdf->SetFont('Arial', '', 8);
+            $pdf->SetXY($rx + 1, $y);
+            $pdf->Cell(5, 5, ($i + 1).'.', 0, 0);
+            $labelText = $label.':';
+            $lw2 = $pdf->GetStringWidth($this->encode($labelText)) + 1;
+            $pdf->SetXY($rx + 6, $y);
+            $pdf->Cell($lw2, 5, $this->encode($labelText), 0, 0);
+            $vx = $rx + 6 + $lw2;
+            $pdf->SetXY($vx, $y);
+            $pdf->Cell($colW - 6 - $lw2 - 2, 5, $this->encode($val), 0, 0);
+            $pdf->SetDrawColor(0, 0, 0);
+            $pdf->Line($vx, $y + 5, $rx + $colW - 2, $y + 5);
+            $y += 5.5;
+        }
+
+        $rightEndY = $y;
+
+        $pdf->SetY(max($leftEndY, $rightEndY) + 1);
     }
 
     private function drawTermsAndConditions(Fpdi $pdf): void
@@ -367,13 +370,13 @@ foreach ($otherLines as $i => $line) {
     {
         $boldItems = array_column($boldPhrases, 0);
         foreach ($items as $i => $text) {
-            $y     = $pdf->GetY();
+            $y = $pdf->GetY();
             $lines = $this->wrapText($pdf, $this->encode($text), self::CW - 10, $fontSize);
-            $h     = count($lines) * 3.2;
+            $h = count($lines) * 3.2;
 
             $pdf->SetFont('Arial', '', $fontSize);
             $pdf->SetXY(self::MARGIN, $y);
-            $pdf->Cell(7, 3.2, ($i + 1) . '.', 0, 0, 'R');
+            $pdf->Cell(7, 3.2, ($i + 1).'.', 0, 0, 'R');
 
             foreach ($lines as $li => $line) {
                 $pdf->SetXY(self::MARGIN + 8, $y + ($li * 3.2));
@@ -496,13 +499,13 @@ foreach ($otherLines as $i => $line) {
 
         foreach ($this->policies() as $i => $policy) {
             $lines = $this->wrapText($pdf, $this->encode($policy), self::CW - 10, 7.5);
-            $h     = max(3.5, count($lines) * 3.5);
+            $h = max(3.5, count($lines) * 3.5);
             $this->ensureSpace($pdf, $h + 1, $reservation, true);
 
             $y = $pdf->GetY();
             $pdf->SetFont('Arial', 'B', 7.5);
             $pdf->SetXY(self::MARGIN, $y);
-            $pdf->Cell(8, 3.5, ($i + 1) . '.', 0, 0, 'R');
+            $pdf->Cell(8, 3.5, ($i + 1).'.', 0, 0, 'R');
 
             $pdf->SetFont('Arial', '', 7.5);
             foreach ($lines as $li => $line) {
@@ -519,9 +522,9 @@ foreach ($otherLines as $i => $line) {
         $pdf->Ln(2);
 
         // Conforme signature
-        $y    = $pdf->GetY();
-        $lw   = self::CW * 0.5;
-        $lx   = self::MARGIN;
+        $y = $pdf->GetY();
+        $lw = self::CW * 0.5;
+        $lx = self::MARGIN;
         $sigH = 18;
 
         if ($reservation->signaturePath(SignatureRole::Applicant)) {
@@ -548,21 +551,21 @@ foreach ($otherLines as $i => $line) {
         string $rLabel, string $rVal, float $rw,
         bool $bold = false
     ): void {
-        $y  = $pdf->GetY();
+        $y = $pdf->GetY();
         $lx = self::MARGIN;
         $rx = self::MARGIN + $lw;
 
         $pdf->SetFont('Arial', 'B', 8);
         $pdf->SetXY($lx, $y);
-        $pdf->Cell($lw, 5, $this->encode($lLabel . ':'), 0, 0);
+        $pdf->Cell($lw, 5, $this->encode($lLabel.':'), 0, 0);
 
         $pdf->SetXY($rx, $y);
-        $pdf->Cell($rw, 5, $this->encode($rLabel . ':'), 0, 0);
+        $pdf->Cell($rw, 5, $this->encode($rLabel.':'), 0, 0);
 
         // Values
         $pdf->SetFont('Arial', '', 8.5);
-        $lLabelW = $pdf->GetStringWidth($this->encode($lLabel . ':  '));
-        $rLabelW = $pdf->GetStringWidth($this->encode($rLabel . ':  '));
+        $lLabelW = $pdf->GetStringWidth($this->encode($lLabel.':  '));
+        $rLabelW = $pdf->GetStringWidth($this->encode($rLabel.':  '));
 
         $lValX = $lx + $lLabelW;
         $rValX = $rx + $rLabelW;
@@ -583,13 +586,13 @@ foreach ($otherLines as $i => $line) {
      */
     private function drawFullWidthField(Fpdi $pdf, string $label, string $value): void
     {
-        $y  = $pdf->GetY();
+        $y = $pdf->GetY();
         $lx = self::MARGIN;
 
         $pdf->SetFont('Arial', 'B', 8);
         $pdf->SetXY($lx, $y);
-        $labelW = $pdf->GetStringWidth($this->encode($label . ':  '));
-        $pdf->Cell($labelW, 5, $this->encode($label . ':'), 0, 0);
+        $labelW = $pdf->GetStringWidth($this->encode($label.':  '));
+        $pdf->Cell($labelW, 5, $this->encode($label.':'), 0, 0);
 
         $pdf->SetFont('Arial', '', 8.5);
         $pdf->SetXY($lx + $labelW, $y);
@@ -606,8 +609,8 @@ foreach ($otherLines as $i => $line) {
     {
         $pdf->SetFont('Arial', '', 7.5);
         $pdf->SetXY($x, $y);
-        $labelW = $pdf->GetStringWidth($this->encode($label . ':  '));
-        $pdf->Cell($labelW, 5, $this->encode($label . ':'), 0, 0);
+        $labelW = $pdf->GetStringWidth($this->encode($label.':  '));
+        $pdf->Cell($labelW, 5, $this->encode($label.':'), 0, 0);
 
         $valX = $x + $labelW;
         $pdf->SetFont('Arial', '', 8);
@@ -617,7 +620,7 @@ foreach ($otherLines as $i => $line) {
         $pdf->Line($valX, $y + 5, $x + $width - 2, $y + 5);
     }
 
-   private function drawSignatureCell(
+    private function drawSignatureCell(
         Fpdi $pdf,
         float $x, float $y, float $width, float $height,
         string $label, ?string $path,
@@ -659,21 +662,57 @@ foreach ($otherLines as $i => $line) {
 
     private function addSignature(Fpdi $pdf, string $path, float $x, float $y, float $maxWidth, float $maxHeight): void
     {
-        $absolutePath = Storage::disk('local')->path($path);
-        if (!is_file($absolutePath)) {
+        $disk = Storage::disk(config('reservation.signature_disk', 'local'));
+        if (! $disk->exists($path)) {
             throw new RuntimeException('A saved reservation signature file is missing.');
         }
 
-        $dimensions = getimagesize($absolutePath);
-        if ($dimensions === false || $dimensions[0] <= 0 || $dimensions[1] <= 0) {
-            throw new RuntimeException('A saved reservation signature image is invalid.');
+        $imageContents = $disk->get($path);
+        if (! is_string($imageContents)) {
+            throw new RuntimeException('A saved reservation signature file could not be read.');
         }
 
-        $scale  = min($maxWidth / $dimensions[0], $maxHeight / $dimensions[1]);
-        $width  = $dimensions[0] * $scale;
-        $height = $dimensions[1] * $scale;
+        $absolutePath = tempnam(sys_get_temp_dir(), 'reservation-signature-');
+        if ($absolutePath === false) {
+            throw new RuntimeException('A temporary reservation signature file could not be created.');
+        }
 
-        $pdf->Image($absolutePath, $x + (($maxWidth - $width) / 2), $y + (($maxHeight - $height) / 2), $width, $height);
+        try {
+            if (file_put_contents($absolutePath, $imageContents) !== strlen($imageContents)) {
+                throw new RuntimeException('A temporary reservation signature file could not be written.');
+            }
+
+            $dimensions = getimagesize($absolutePath);
+            if ($dimensions === false || $dimensions[0] <= 0 || $dimensions[1] <= 0) {
+                throw new RuntimeException('A saved reservation signature image is invalid.');
+            }
+
+            $imageType = match ($dimensions[2]) {
+                IMAGETYPE_JPEG => 'JPG',
+                IMAGETYPE_PNG => 'PNG',
+                default => null,
+            };
+            if ($imageType === null) {
+                throw new RuntimeException('A saved reservation signature image is invalid.');
+            }
+
+            $scale = min($maxWidth / $dimensions[0], $maxHeight / $dimensions[1]);
+            $width = $dimensions[0] * $scale;
+            $height = $dimensions[1] * $scale;
+
+            $pdf->Image(
+                $absolutePath,
+                $x + (($maxWidth - $width) / 2),
+                $y + (($maxHeight - $height) / 2),
+                $width,
+                $height,
+                $imageType
+            );
+        } finally {
+            if (is_file($absolutePath) && ! unlink($absolutePath)) {
+                throw new RuntimeException('A temporary reservation signature file could not be removed.');
+            }
+        }
     }
 
     private function ensureSpace(Fpdi $pdf, float $height, ?Reservation $reservation, bool $continued = false): void
@@ -698,6 +737,7 @@ foreach ($otherLines as $i => $line) {
             $words = preg_split('/\s+/', trim($paragraph), -1, PREG_SPLIT_NO_EMPTY) ?: [];
             if ($words === []) {
                 $lines[] = '';
+
                 continue;
             }
 
@@ -706,22 +746,23 @@ foreach ($otherLines as $i => $line) {
                 if ($pdf->GetStringWidth($word) > $width) {
                     if ($line !== '') {
                         $lines[] = $line;
-                        $line    = '';
+                        $line = '';
                     }
                     foreach (str_split($word) as $ch) {
-                        if ($line !== '' && $pdf->GetStringWidth($line . $ch) > $width) {
+                        if ($line !== '' && $pdf->GetStringWidth($line.$ch) > $width) {
                             $lines[] = $line;
-                            $line    = '';
+                            $line = '';
                         }
                         $line .= $ch;
                     }
+
                     continue;
                 }
 
-                $candidate = $line === '' ? $word : $line . ' ' . $word;
+                $candidate = $line === '' ? $word : $line.' '.$word;
                 if ($line !== '' && $pdf->GetStringWidth($candidate) > $width) {
                     $lines[] = $line;
-                    $line    = $word;
+                    $line = $word;
                 } else {
                     $line = $candidate;
                 }
@@ -741,6 +782,7 @@ foreach ($otherLines as $i => $line) {
         if ($encoded === false) {
             throw new RuntimeException('A reservation field could not be converted for printing.');
         }
+
         return $encoded;
     }
 

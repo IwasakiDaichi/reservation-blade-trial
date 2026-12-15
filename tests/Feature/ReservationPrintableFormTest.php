@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Models\Reservation;
 use App\Enums\SignatureRole;
 use App\Models\Department;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Models\Venue;
+use App\Services\ReservationFormPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +35,26 @@ class ReservationPrintableFormTest extends TestCase
         $this->assertStringContainsString('UB Cardinals Gym', $response->getContent());
         $this->assertStringContainsString('[ ] Approved', $response->getContent());
         $this->assertStringContainsString('[ ] Disapproved', $response->getContent());
+    }
+
+    public function test_printable_form_reads_signatures_from_the_configured_storage_disk(): void
+    {
+        Storage::fake('test-signatures');
+        config(['reservation.signature_disk' => 'test-signatures']);
+
+        $reservation = $this->reservationFor($this->student());
+        $signaturePath = UploadedFile::fake()->image('applicant.png')->store(
+            'reservations/signatures',
+            'test-signatures'
+        );
+        $reservation->signatures()->create([
+            'role' => SignatureRole::Applicant->value,
+            'path' => $signaturePath,
+        ]);
+
+        $pdf = app(ReservationFormPdf::class)->generate($reservation);
+
+        $this->assertStringContainsString('/Subtype /Image', $pdf);
     }
 
     public function test_printable_form_marks_the_current_approval_status(): void
