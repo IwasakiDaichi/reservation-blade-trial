@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
@@ -21,11 +22,11 @@ class UbAccountLoginTest extends TestCase
         config(['reservation.ub_email_domains' => ['ubaguio.edu']]);
     }
 
-    private function fakeGoogleUser(string $email): void
+    private function fakeGoogleUser(?string $email, bool $emailVerified = true): void
     {
         $googleUser = new SocialiteUser();
         $googleUser->map(['id' => '123', 'name' => 'Juan Cruz', 'email' => $email]);
-        $googleUser->user = ['email_verified' => true];
+        $googleUser->user = ['email_verified' => $emailVerified];
         $googleUser->token = 'token';
 
         $provider = Mockery::mock();
@@ -33,6 +34,30 @@ class UbAccountLoginTest extends TestCase
 
         Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
         Http::fake();
+    }
+
+    private function loadDomainsFromEnvironment(?string $value): array
+    {
+        $repository = Env::getRepository();
+        $originalValue = Env::get('UB_EMAIL_DOMAINS');
+
+        $repository->clear('UB_EMAIL_DOMAINS');
+        if ($value !== null) {
+            $repository->set('UB_EMAIL_DOMAINS', $value);
+        }
+
+        try {
+            $domains = require config_path('reservation.php');
+        } finally {
+            $repository->clear('UB_EMAIL_DOMAINS');
+            if ($originalValue !== null) {
+                $repository->set('UB_EMAIL_DOMAINS', (string) $originalValue);
+            }
+        }
+
+        config(['reservation.ub_email_domains' => $domains['ub_email_domains']]);
+
+        return $domains['ub_email_domains'];
     }
 
     public function test_home_page_offers_both_ways_in(): void
@@ -112,34 +137,75 @@ class UbAccountLoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_empty_domain_list_rejects_google_login(): void
+    public function test_missing_domain_environment_setting_defaults_to_ubaguio_domain(): void
     {
-        config(['reservation.ub_email_domains' => []]);
+        $this->assertSame(['ubaguio.edu'], $this->loadDomainsFromEnvironment(null));
         $this->fakeGoogleUser('student@s.ubaguio.edu');
 
-        $this->get(route('google.callback'))->assertRedirect('/')->assertSessionHas('login_error');
+        $this->get(route('google.callback'))->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+    }
+
+    public function test_empty_domain_environment_setting_defaults_to_ubaguio_domain(): void
+    {
+        $this->assertSame(['ubaguio.edu'], $this->loadDomainsFromEnvironment(''));
+        $this->fakeGoogleUser('student@s.ubaguio.edu');
+
+        $this->get(route('google.callback'))->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+    }
+
+    public function test_explicitly_configured_domains_are_preserved(): void
+    {
+        $this->assertSame(['example.edu', 'ubaguio.edu'], $this->loadDomainsFromEnvironment('Example.edu, ubaguio.edu'));
+        $this->fakeGoogleUser('student@example.edu');
+
+        $this->get(route('google.callback'))->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+    }
+
+    public function test_uppercase_google_email_domain_is_accepted(): void
+    {
+        $this->fakeGoogleUser('student@S.UBAGUIO.EDU');
+
+        $this->get(route('google.callback'))->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', ['email' => 'student@s.ubaguio.edu', 'role' => 'student']);
+    }
+
+    public function test_nested_lookalike_ub_domain_is_rejected(): void
+    {
+        $this->fakeGoogleUser('student@s.ubaguio.edu.example.com');
+
+        $this->get(route('google.callback'))
+            ->assertRedirect('/')
+            ->assertSessionHas('login_error');
+
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'student@s.ubaguio.edu.example.com']);
+    }
+
+    public function test_missing_google_email_is_rejected(): void
+    {
+        $this->fakeGoogleUser(null);
+
+        $this->get(route('google.callback'))->assertStatus(403);
 
         $this->assertGuest();
     }
 
-    public function test_whitespace_only_domain_list_rejects_google_login(): void
+    public function test_unverified_google_email_is_rejected(): void
     {
-        config(['reservation.ub_email_domains' => ['  ', "\t"]]);
-        $this->fakeGoogleUser('student@s.ubaguio.edu');
+        $this->fakeGoogleUser('student@s.ubaguio.edu', emailVerified: false);
 
-        $this->get(route('google.callback'))->assertRedirect('/')->assertSessionHas('login_error');
+        $this->get(route('google.callback'))->assertStatus(403);
 
         $this->assertGuest();
-    }
-
-    public function test_missing_domain_configuration_rejects_google_login(): void
-    {
-        $this->app['config']->offsetUnset('reservation.ub_email_domains');
-        $this->fakeGoogleUser('student@s.ubaguio.edu');
-
-        $this->get(route('google.callback'))->assertRedirect('/')->assertSessionHas('login_error');
-
-        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'student@s.ubaguio.edu']);
     }
 
     public function test_unapproved_domain_is_rejected_from_the_dean_portal_too(): void
