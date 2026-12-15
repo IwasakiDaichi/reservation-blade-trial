@@ -22,7 +22,7 @@
             @endif
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
-                <h1 class="text-lg font-bold">Reservation #{{ $reservation->id }}</h1>
+                <h1 class="text-lg font-bold">Reservation of {{ $reservation->applicantName() }}</h1>
                 <p class="mt-1 text-sm text-gray-600">
                     Upload staff signatures for the printed form. Applicant signatures are provided by the applicant.
                     Images must be JPG or PNG and no larger than 10 MB.

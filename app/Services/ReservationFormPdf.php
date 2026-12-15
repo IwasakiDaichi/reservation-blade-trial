@@ -82,7 +82,7 @@ class ReservationFormPdf
 
         $this->drawSideBySideField($pdf,
             'Name of Applicant', $reservation->applicantName(), $lw,
-            'Department', $reservation->department?->name ?? '', $rw
+            'Department', $reservation->departmentName(), $rw
         );
         $this->drawSideBySideField($pdf,
             'Date Applied', $reservation->created_at?->format('m/d/Y') ?? '', $lw,

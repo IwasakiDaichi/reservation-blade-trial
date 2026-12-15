@@ -250,9 +250,9 @@
             <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm leading-6 text-amber-950" role="note">
                 <p class="font-bold">Please read before you reserve</p>
                 <ul class="mt-2 list-disc space-y-1 pl-5">
-                    <li>Reservations must be made at least <strong>two (2) weeks</strong> before the event. The earliest date you can choose is <strong>{{ \Carbon\Carbon::parse($earliestDate)->format('F j, Y') }}</strong>.</li>
-                    @if (auth()->user()->role === 'dean')
-                        <li>As a dean, your request goes <strong>straight to CPDO</strong>, which makes the final decision.</li>
+                    <li>Reservations should be finalized at least <strong>two (2) weeks</strong> before the event (on or before <strong>{{ \Carbon\Carbon::parse($earliestDate)->subDay()->format('F j, Y') }}</strong> for an event on {{ \Carbon\Carbon::parse($earliestDate)->format('F j, Y') }}). Later requests are still accepted, but they have a high risk of being declined.</li>
+                    @if (in_array(auth()->user()->role, ['dean', 'walk_in'], true))
+                        <li>This request goes <strong>straight to CPDO</strong>, which makes the final decision.</li>
                     @else
                         <li>Your request goes to the <strong>dean of your department</strong> first. After the dean approves it, <strong>CPDO</strong> makes the final decision.</li>
                     @endif
@@ -264,6 +264,18 @@
         <section id="applicant-section" class="reservation-card">
                     <div class="flex gap-4 border-b border-slate-100 px-5 py-5 sm:px-7"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1F2] font-black text-[#B21F24]">03</span><div><h2 class="text-xl font-bold">Reservation Details</h2><p class="mt-1 text-sm text-slate-500">Provide the purpose and details of your venue reservation.</p></div></div>
                     <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
+                        @if (auth()->user()->role === 'walk_in')
+                            <div class="sm:col-span-2 rounded-xl border border-[#F1C9CC] bg-[#FFF9F9] p-4">
+                                <p class="text-sm font-semibold text-[#B21F24]">Walk-in applicant</p>
+                                <p class="mt-1 text-xs text-slate-600">This device belongs to the CPDO desk. Enter the details of the person making the reservation.</p>
+                                <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                                    <div class="sm:col-span-2"><label for="applicant_name" class="mb-2 block text-sm font-semibold">Full name <b class="text-red-600">*</b></label><input id="applicant_name" name="applicant_name" type="text" maxlength="255" required value="{{ old('applicant_name') }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('applicant_name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                                    <div class="sm:col-span-2"><label for="applicant_department" class="mb-2 block text-sm font-semibold">Department / organization <b class="text-red-600">*</b></label><input id="applicant_department" name="applicant_department" type="text" maxlength="255" required placeholder="e.g. Department of Health" value="{{ old('applicant_department') }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('applicant_department')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                                    <div><label for="applicant_mobile" class="mb-2 block text-sm font-semibold">Mobile number <b class="text-red-600">*</b></label><input id="applicant_mobile" name="applicant_mobile" type="text" maxlength="30" required value="{{ old('applicant_mobile') }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('applicant_mobile')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                                    <div><label for="applicant_email" class="mb-2 block text-sm font-semibold">Email <b class="text-red-600">*</b></label><input id="applicant_email" name="applicant_email" type="email" maxlength="255" required value="{{ old('applicant_email') }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('applicant_email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                                </div>
+                            </div>
+                        @endif
                         <div class="sm:col-span-2"><label for="purpose" class="mb-2 block text-sm font-semibold">Reservation Purpose <b class="text-red-600">*</b></label><textarea id="purpose" name="purpose" rows="3" required class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">{{ old('purpose') }}</textarea>@error('purpose')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
                     </div>
                 </section>
@@ -297,8 +309,9 @@
                             </div>
                             @error('reservationType')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
                         </fieldset>
-                        <div id="singleDateContainer" class="mt-5"><label for="reservedDate" class="mb-2 block text-sm font-semibold">Reservation Date <b class="text-red-600">*</b></label><input id="reservedDate" name="reservedDate" type="date" value="{{ old('reservedDate') }}" min="{{ $earliestDate }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]"><p id="dateWarning" class="mt-1 hidden text-sm font-semibold text-red-600" role="alert"></p>@error('reservedDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
-                        <div id="dateRangeContainer" class="mt-5 hidden"><div class="grid gap-5 sm:grid-cols-2"><div><label for="startDate" class="mb-2 block text-sm font-semibold">Start Date <b class="text-red-600">*</b></label><input id="startDate" name="startDate" type="date" value="{{ old('startDate') }}" min="{{ $earliestDate }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('startDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div><div><label for="endDate" class="mb-2 block text-sm font-semibold">End Date <b class="text-red-600">*</b></label><input id="endDate" name="endDate" type="date" value="{{ old('endDate') }}" min="{{ old('startDate', $earliestDate) }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('endDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div></div><p class="mt-3 rounded-xl bg-[#FFF1F2] p-3 text-sm leading-6 text-[#B21F24]">The period includes every date between the start and end dates. Sundays cannot be included.</p></div>
+                        <div id="singleDateContainer" class="mt-5"><label for="reservedDate" class="mb-2 block text-sm font-semibold">Reservation Date <b class="text-red-600">*</b></label><input id="reservedDate" name="reservedDate" type="date" value="{{ old('reservedDate') }}" min="{{ today()->toDateString() }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]"><p id="dateWarning" class="mt-1 hidden text-sm font-semibold text-red-600" role="alert"></p>@error('reservedDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                        <p id="shortNoticeWarning" class="mt-3 hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold leading-6 text-amber-800" role="alert">Warning: this date is less than two (2) weeks away. CPDO requires reservations to be finalized at least two weeks before the event, so there is a high risk that your reservation will be declined. You can still submit it.</p>
+                        <div id="dateRangeContainer" class="mt-5 hidden"><div class="grid gap-5 sm:grid-cols-2"><div><label for="startDate" class="mb-2 block text-sm font-semibold">Start Date <b class="text-red-600">*</b></label><input id="startDate" name="startDate" type="date" value="{{ old('startDate') }}" min="{{ today()->toDateString() }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('startDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div><div><label for="endDate" class="mb-2 block text-sm font-semibold">End Date <b class="text-red-600">*</b></label><input id="endDate" name="endDate" type="date" value="{{ old('endDate') }}" min="{{ old('startDate', today()->toDateString()) }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 focus:border-[#B21F24] focus:outline-none focus:ring-4 focus:ring-[#FADBDD]">@error('endDate')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div></div><p class="mt-3 rounded-xl bg-[#FFF1F2] p-3 text-sm leading-6 text-[#B21F24]">The period includes every date between the start and end dates. Sundays cannot be included.</p></div>
                        <div class="mt-5 grid gap-5 sm:grid-cols-2">
             <div>
                 <label for="startTime" class="mb-2 block text-sm font-semibold">
@@ -829,6 +842,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const from = multiple ? startDateInput.value : reservedDateInput.value;
         const to = multiple ? endDateInput.value : reservedDateInput.value;
         const bad = hasSunday(from, to);
+
+        // Less than two weeks' notice is only a warning; it never blocks the form.
+        const shortNotice = document.getElementById('shortNoticeWarning');
+        if (shortNotice) {
+            const firstDate = multiple ? startDateInput.value : reservedDateInput.value;
+            shortNotice.classList.toggle('hidden', !(firstDate && firstDate < '{{ $earliestDate }}'));
+        }
+
         const message = multiple
             ? 'Student activities cannot be held on Sundays. Your dates include a Sunday - please choose other dates.'
             : 'Student activities cannot be held on Sundays. Please choose another date.';

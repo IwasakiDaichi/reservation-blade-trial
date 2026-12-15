@@ -106,8 +106,8 @@ class GoogleAuthController extends Controller
 
         $user = User::where('email', $email)->first();
 
-        if ($user && $user->role === 'cpdo_admin') {
-            return redirect('/')->with('login_error', 'This account is a CPDO staff account. Please use "CPDO sign in" with your staff email and password.');
+        if ($user && in_array($user->role, ['cpdo_admin', 'walk_in'], true)) {
+            return redirect('/')->with('login_error', 'This account is a CPDO account. Please use "CPDO sign in" with your email and password.');
         }
 
         if (!$user) {

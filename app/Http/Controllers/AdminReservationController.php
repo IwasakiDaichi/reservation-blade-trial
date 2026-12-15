@@ -27,15 +27,12 @@ class AdminReservationController extends Controller
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search) {
                 $like = '%'.$search.'%';
-                $idPart = ltrim($search, '#');
 
-                $query->where(function ($q) use ($like, $idPart) {
-                    // "#12" or "12" finds reservation number 12.
-                    if ($idPart !== '' && ctype_digit($idPart)) {
-                        $q->orWhere('id', (int) $idPart);
-                    }
-
+                $query->where(function ($q) use ($like) {
+                    // Found by the reserver's name or email, the department, the venue or the reason for reserving.
                     $q->orWhere('purpose', 'like', $like)
+                        ->orWhere('applicant_name', 'like', $like)
+                        ->orWhere('applicant_department', 'like', $like)
                         ->orWhereHas('department', fn ($d) => $d->where('name', 'like', $like))
                         ->orWhereHas('venue', fn ($v) => $v->where('name', 'like', $like)->orWhere('short_name', 'like', $like))
                         ->orWhere('other_venue', 'like', $like)
@@ -144,7 +141,7 @@ class AdminReservationController extends Controller
         if ($reservation->isAwaitingDean()) {
             return redirect()
                 ->route('admin.reservations.index')
-                ->with('error', 'Reservation #'.$reservation->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.');
+                ->with('error', 'The reservation of '.$reservation->applicantName().' is still waiting for the department dean. CPDO can decide once the dean approves it.');
         }
 
         if ($reservation->status !== 'pending') {
@@ -168,6 +165,10 @@ class AdminReservationController extends Controller
 
             $current = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
 
+            if ($taken) {
+                return redirect()
+                    ->route('admin.reservations.index')
+                    ->with('error', 'Cannot approve: this overlaps the approved reservation of '.$taken->applicantName().' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.');
             if ($current->isAwaitingDean()) {
                 return 'Reservation #'.$current->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.';
             }

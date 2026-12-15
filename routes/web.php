@@ -71,7 +71,7 @@ Route::middleware([
 // Student routes (deans can also make reservations of their own)
 Route::middleware([
     'auth',
-    'role:student,dean',
+    'role:student,dean,walk_in',
     PreventBackHistory::class
 ])->group(function () {
 
@@ -267,6 +267,24 @@ Route::get('/auth/google/callback', [
     GoogleAuthController::class,
     'callback'
 ])->name('google.callback');
+
+// ---------------------------------------------------------------------------
+// TEMPORARY TEST LOGIN FOR WALK-IN DESK: /walkinaccount (same rules as /deansaccount below).
+// ---------------------------------------------------------------------------
+Route::get('/walkinaccount', function (\Illuminate\Http\Request $request) {
+    abort_unless(app()->environment('local'), 404);
+
+    $desk = \App\Models\User::firstOrCreate(
+        ['email' => 'reservations@e.ubaguio.edu'],
+        ['name' => 'CPDO Walk-in Desk', 'password' => bcrypt(\Illuminate\Support\Str::random(40)), 'role' => 'walk_in', 'email_verified_at' => now()]
+    );
+    abort_unless($desk->role === 'walk_in', 403);
+
+    \Illuminate\Support\Facades\Auth::login($desk);
+    $request->session()->regenerate();
+
+    return redirect()->route('venues.index');
+});
 
 // ---------------------------------------------------------------------------
 // TEMPORARY TEST LOGIN FOR DEANS - delete this whole block before going live.

@@ -18,6 +18,10 @@ class DashboardController extends Controller
             return redirect()->route('dean.reservations.index');
         }
 
+        if ($request->user()->role === 'walk_in') {
+            return redirect()->route('venues.index');
+        }
+
         return view('student.dashboard');
     }
 }

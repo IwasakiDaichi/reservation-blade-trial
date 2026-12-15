@@ -95,7 +95,7 @@
                         {{-- Search: results open on the Manage Reservations page --}}
                         <form method="GET" action="{{ route('admin.reservations.index') }}" class="flex gap-2">
                             <input type="search" name="q"
-                                placeholder="Search ID, name, department, venue..."
+                                placeholder="Search by name, department or reason..."
                                 class="w-full rounded-md border-[#D9A6AA] text-sm shadow-sm focus:border-[#B21F24] focus:ring-[#B21F24] sm:w-72"
                                 aria-label="Search reservations">
                             <button type="submit"
@@ -116,9 +116,6 @@
 
                         <thead class="bg-[#F8F9FA]">
                             <tr>
-                                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#4A5568]">
-                                    Reservation ID
-                                </th>
                                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#4A5568]">
                                     Venue
                                 </th>
@@ -141,10 +138,6 @@
 
                             @forelse ($recentReservations as $reservation)
                                 <tr class="hover:bg-[#FFF8F8]">
-
-                                    <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-[#1A202C]">
-                                        #{{ $reservation->id }}
-                                    </td>
 
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-[#4A5568]">
                                         {{ $reservation->venueName() }}
@@ -194,7 +187,7 @@
                                                     class="rounded-md border border-[#F1C9CC] bg-[#FFF1F2] px-3 py-1 text-xs font-semibold text-[#B21F24] hover:bg-[#FCEDEE]">
                                                     View form
                                                 </a>
-                                                <a href="{{ route('admin.reservations.index', ['q' => '#'.$reservation->id]) }}"
+                                                <a href="{{ route('admin.reservations.index', ['q' => $reservation->applicantName()]) }}"
                                                     class="rounded-md bg-[#B21F24] px-3 py-1 text-xs font-semibold text-white hover:bg-[#8A151B]">
                                                     Review →
                                                 </a>

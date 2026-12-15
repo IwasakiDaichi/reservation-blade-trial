@@ -67,14 +67,34 @@ class ReservationRulesTest extends TestCase
         ], array_diff_key($override, ['date' => 1])));
     }
 
-    public function test_reservation_less_than_two_weeks_ahead_is_rejected(): void
+    public function test_reservation_less_than_two_weeks_ahead_is_accepted_with_a_warning(): void
+    {
+        Storage::fake('local');
+        $venue = Venue::factory()->create();
+        $date = now()->addDays(10);
+
+        if ($date->isSunday()) {
+            $date = $date->addDay();
+        }
+
+        $this->actingAs($this->student())
+            ->post(route('reservations.store'), $this->payload($venue, [
+                'reservedDate' => $date->toDateString(),
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($message) => str_contains($message, 'high risk'));
+
+        $this->assertDatabaseCount('reservations', 1);
+    }
+
+    public function test_reservation_in_the_past_is_still_rejected(): void
     {
         Storage::fake('local');
         $venue = Venue::factory()->create();
 
         $this->actingAs($this->student())
             ->post(route('reservations.store'), $this->payload($venue, [
-                'reservedDate' => now()->addDays(10)->toDateString(),
+                'reservedDate' => now()->subDays(3)->toDateString(),
             ]))
             ->assertSessionHasErrors('reservedDate');
 

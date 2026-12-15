@@ -38,7 +38,7 @@ class ReservationController extends Controller
     {
         $user = Auth::user();
 
-        if (blank($user->department_id) || blank($user->mobile_number)) {
+        if ($user->role !== 'walk_in' && (blank($user->department_id) || blank($user->mobile_number))) {
             return redirect()
                 ->route('profile.edit')
                 ->with('error', 'Please complete your profile (department and mobile number) before making a reservation.');
@@ -66,15 +66,21 @@ class ReservationController extends Controller
 
     private function submit(Request $request, User $user)
     {
-        $earliest = $this->earliestDate()->toDateString();
+        $isWalkIn = $user->role === 'walk_in';
 
-        if (blank($user->department_id) || blank($user->mobile_number)) {
+        if (! $isWalkIn && (blank($user->department_id) || blank($user->mobile_number))) {
             return redirect()
                 ->route('profile.edit')
                 ->with('error', 'Please complete your profile (department and mobile number) before submitting a reservation.');
         }
 
         $validated = $request->validate([
+            // Walk-ins book through the shared desk account, so the form asks who they are.
+            'applicant_name' => [Rule::requiredIf($isWalkIn), 'nullable', 'string', 'max:255'],
+            'applicant_mobile' => [Rule::requiredIf($isWalkIn), 'nullable', 'string', 'max:30'],
+            'applicant_email' => [Rule::requiredIf($isWalkIn), 'nullable', 'email', 'max:255'],
+            'applicant_department' => [Rule::requiredIf($isWalkIn), 'nullable', 'string', 'max:255'],
+
             'purpose' => 'required|string|max:2000',
             'venue_id' => [
                 'required',
@@ -87,8 +93,8 @@ class ReservationController extends Controller
 
             'reservationType' => 'required|in:single,multiple',
 
-            'reservedDate' => 'required_if:reservationType,single|nullable|date|after_or_equal:'.$earliest,
-            'startDate' => 'required_if:reservationType,multiple|nullable|date|after_or_equal:'.$earliest,
+            'reservedDate' => 'required_if:reservationType,single|nullable|date|after_or_equal:today',
+            'startDate' => 'required_if:reservationType,multiple|nullable|date|after_or_equal:today',
             'endDate' => 'required_if:reservationType,multiple|nullable|date|after_or_equal:startDate',
 
             'startTime' => 'required|date_format:H:i',
@@ -112,8 +118,8 @@ class ReservationController extends Controller
         ], [
             'venue_id.required' => 'Please choose a venue.',
             'endTime.before_or_equal' => 'Activities must end by 9:00 PM.',
-            'reservedDate.after_or_equal' => 'Reservations must be made at least two (2) weeks before the event. The earliest date you can reserve is '.$this->earliestDate()->format('F j, Y').'.',
-            'startDate.after_or_equal' => 'Reservations must be made at least two (2) weeks before the event. The earliest start date is '.$this->earliestDate()->format('F j, Y').'.',
+            'reservedDate.after_or_equal' => 'The reservation date cannot be in the past.',
+            'startDate.after_or_equal' => 'The start date cannot be in the past.',
             'venue_id.exists' => 'That venue is not available for reservation right now.',
             'applicant_signature.uploaded' => 'The signature image could not be uploaded. Please choose a smaller JPG or PNG image and try again.',
             'applicant_signature.max' => 'The applicant signature must be 10 MB or smaller.',
@@ -169,6 +175,33 @@ class ReservationController extends Controller
             }
         }
 
+        $reservation = DB::transaction(function () use ($user, $isWalkIn, $validated, $venue, $startDate, $endDate, $signaturePath) {
+            $reservation = Reservation::create([
+                'user_id' => $user->id,
+                'applicant_name' => $isWalkIn ? $validated['applicant_name'] : null,
+                'applicant_email' => $isWalkIn ? ($validated['applicant_email'] ?? null) : null,
+                'applicant_department' => $isWalkIn ? $validated['applicant_department'] : null,
+                'department_id' => $isWalkIn ? null : $user->department_id,
+                'mobile_number' => $isWalkIn ? $validated['applicant_mobile'] : $user->mobile_number,
+                'purpose' => $validated['purpose'],
+                'venue_id' => $venue?->id,
+                'other_venue' => $venue ? null : ($validated['otherVenue'] ?? null),
+
+                // Keep the existing fields working with older pages.
+                'reserved_date' => $startDate,
+                'time' => $validated['startTime'].' - '.$validated['endTime'],
+
+                // New date-range and time-range fields.
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'start_time' => $validated['startTime'],
+                'end_time' => $validated['endTime'],
+
+                'other_requirements' => $validated['otherRequrements1'] ?? null,
+                'agreed' => true,
+                // The dean of the student's department approves first; no dean account = straight to CPDO.
+                'status' => Reservation::initialStatusFor($user->department_id, $user->role),
+            ]);
         try {
             $submission = DB::transaction(function () use ($user, $validated, $venue, $startDate, $endDate, $signaturePath) {
                 if ($venue) {
@@ -258,6 +291,11 @@ class ReservationController extends Controller
             $success = 'Reservation submitted successfully!';
         }
 
+        // CPDO's rule is that a reservation is finalized two weeks before the event. A late request is still accepted, with a warning.
+        if (Carbon::parse($startDate)->lt($this->earliestDate())) {
+            $success .= ' Note: it was submitted less than two (2) weeks before the event, so there is a high risk that it will be declined.';
+        }
+
         return redirect()
             ->route('reservations.index')
             ->with('success', $success);
@@ -332,7 +370,7 @@ class ReservationController extends Controller
         $info = session('contact_info', []);
         $info[$other->id] = [
             'name' => $other->applicantName(),
-            'email' => $other->user?->email,
+            'email' => $other->applicantEmail(),
             'local' => $other->mobile_number,
         ];
 
@@ -406,7 +444,14 @@ class ReservationController extends Controller
     public function print(Reservation $reservation, ReservationFormPdf $formPdf)
     {
         $user = Auth::user();
-        if ($user->id !== $reservation->user_id && $user->role !== 'cpdo_admin') {
+        $isOwner = $user->id === $reservation->user_id;
+        $isCpdo = $user->role === 'cpdo_admin';
+        // A dean may view the form of any request from their own department.
+        $isDeptDean = $user->role === 'dean'
+            && $user->department_id !== null
+            && $user->department_id === $reservation->department_id;
+
+        if (! $isOwner && ! $isCpdo && ! $isDeptDean) {
             abort(403);
         }
 

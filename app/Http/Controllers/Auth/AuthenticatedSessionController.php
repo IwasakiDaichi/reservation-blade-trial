@@ -27,8 +27,8 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
-        // This login is for CPDO staff only. Students use their UB account.
-        if ($request->user()->role !== 'cpdo_admin') {
+        // This login is for CPDO staff and the CPDO walk-in desk account. Students use their UB account.
+        if (! in_array($request->user()->role, ['cpdo_admin', 'walk_in'], true)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

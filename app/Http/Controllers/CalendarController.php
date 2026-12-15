@@ -90,7 +90,7 @@ class CalendarController extends Controller
                 $monthEnd,
                 [
                     'activity'   => $r->purpose,
-                    'department' => $r->department?->name,
+                    'department' => $r->departmentName(),
                     'time'       => $this->timeText($r->start_time, $r->end_time, $r->time),
                     'venue'      => $label,
                     'color'      => ($r->status === 'approved' && ! $affected) ? $r->venue?->calendarColors() : null,
