@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="text-xl font-semibold text-slate-900">
+        <h2 class="text-xl font-bold tracking-tight text-[#1A202C]">
             My Reservations
         </h2>
     </x-slot>

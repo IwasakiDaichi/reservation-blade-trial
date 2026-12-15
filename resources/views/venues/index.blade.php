@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-xl font-semibold text-gray-800">Venues</h2>
+                <h2 class="text-xl font-bold tracking-tight text-[#1A202C]">Venues</h2>
                 <p class="mt-1 text-sm font-normal text-gray-500">
                     Browse the venues you can reserve and see their details.
                 </p>
