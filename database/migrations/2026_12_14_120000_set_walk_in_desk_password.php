@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Hash;
 
 return new class extends Migration
 {
-    private const EMAIL = 'reservations@e.ubaguio.edu';
+    private const EMAIL = 'Reservations@e.ubaguio.edu';
 
     /**
      * The walk-in desk account signs in on the "CPDO sign in" page with this email and a password.

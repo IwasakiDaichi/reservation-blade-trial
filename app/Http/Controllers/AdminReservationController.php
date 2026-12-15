@@ -165,10 +165,6 @@ class AdminReservationController extends Controller
 
             $current = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
 
-            if ($taken) {
-                return redirect()
-                    ->route('admin.reservations.index')
-                    ->with('error', 'Cannot approve: this overlaps the approved reservation of '.$taken->applicantName().' ("'.$taken->purpose.'", '.$taken->dateText().'). Reject this request or cancel the other one first.');
             if ($current->isAwaitingDean()) {
                 return 'Reservation #'.$current->id.' is still waiting for the department dean. CPDO can decide once the dean approves it.';
             }
